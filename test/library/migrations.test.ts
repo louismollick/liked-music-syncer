@@ -136,6 +136,49 @@ describe('migrations', () => {
     sqlite.close()
   })
 
+  it('marks wanted matched tracks without a genre for an iTunes lookup and drops Last.fm leftovers', () => {
+    const sqlite = new Database(':memory:')
+    sqlite.function('lyrics_instrumental', (_title: string) => 0)
+    for (const migration of MIGRATIONS.slice(0, 9)) sqlite.exec(migration)
+    sqlite.pragma('user_version = 9')
+    const insert = sqlite.prepare(
+      `INSERT INTO tracks (id, title, genre, enrichment_errors, match, state, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 'now', 'now')`
+    )
+    const lastfm = JSON.stringify({ lastfm: 'HTTP 403', 'lyrics:lrclib': 'x' })
+    insert.run('failed', 'A', null, lastfm, '{}', 'done')
+    insert.run('empty', 'B', '', '{}', '{}', 'pending')
+    insert.run('kept', 'C', 'math rock', '{}', '{}', 'done')
+    insert.run('unmatched', 'D', null, '{}', null, 'pending')
+    insert.run('unwanted', 'E', null, '{}', '{}', 'no_longer_wanted')
+    sqlite
+      .prepare(
+        `INSERT INTO settings (key, value) VALUES ('lastfmApiKey', '"k"'), ('lyricsEnabled', 'true')`
+      )
+      .run()
+    migrate(sqlite)
+    expect(
+      sqlite
+        .prepare(
+          'SELECT id, genre_requested, enrichment_errors FROM tracks ORDER BY id'
+        )
+        .all()
+    ).toEqual([
+      { id: 'empty', genre_requested: 1, enrichment_errors: '{}' },
+      {
+        id: 'failed',
+        genre_requested: 1,
+        enrichment_errors: '{"lyrics:lrclib":"x"}',
+      },
+      { id: 'kept', genre_requested: 0, enrichment_errors: '{}' },
+      { id: 'unmatched', genre_requested: 0, enrichment_errors: '{}' },
+      { id: 'unwanted', genre_requested: 0, enrichment_errors: '{}' },
+    ])
+    expect(sqlite.prepare('SELECT key FROM settings').all()).toEqual([
+      { key: 'lyricsEnabled' },
+    ])
+    sqlite.close()
+  })
+
   it('keeps existing artist IDs and schedules page backfill through null checkpoints', () => {
     const sqlite = new Database(':memory:')
     for (const migration of MIGRATIONS.slice(0, 3)) sqlite.exec(migration)
@@ -303,11 +346,14 @@ describe('backup before migrating', () => {
 
     openDatabase(file).$client.close()
 
-    expect(backups(dir)).toEqual([
-      'library.db.before-v2',
-      'library.db.before-v3',
-      `library.db.before-v${MIGRATIONS.length}`,
-    ])
+    // Newest by version number, not by name: v10 sorts before v2.
+    expect(new Set(backups(dir))).toEqual(
+      new Set([
+        'library.db.before-v2',
+        'library.db.before-v3',
+        `library.db.before-v${MIGRATIONS.length}`,
+      ])
+    )
     expect(existsSync(`${file}.before-error-fixes`)).toBe(true)
   })
 })

@@ -12,16 +12,10 @@ export const settingsSchema = z.object({
   remoteFolder: z.string(),
   lyricsEnabled: z.boolean(),
   lyricsServerUrl: z.string(),
-  lastfmApiKey: z.string(),
   selectedAccountId: z.string().nullable(),
   openAtLogin: z.boolean(),
 })
 export type Settings = z.infer<typeof settingsSchema>
-
-/** Genre lookups have a source to ask. Today that is Last.fm, with a key. */
-export function hasGenreSource(settings: Settings): boolean {
-  return Boolean(settings.lastfmApiKey.trim())
-}
 
 /** What a manual action queued, so the renderer can say so without claiming it is done. */
 export interface QueuedWork {
@@ -236,7 +230,6 @@ export interface TrackDetailView {
     releaseYear: number | null
     resolution: string | null
     genre: string | null
-    genreSource: string | null
   }
   lyrics: {
     status: LyricsFilter

@@ -10,7 +10,7 @@ import type { SpotifyLikedTrack } from '../spotify/library'
 
 /**
  * Matcher: turns a Source Contribution into a Match (see CONTEXT.md).
- * Only the catalog decision is required; the Last.fm genre lookup is separate
+ * Only the catalog decision is required; the iTunes genre lookup is separate
  * and its failures never block acquisition.
  */
 
@@ -93,12 +93,11 @@ export interface Matcher {
   resetCache?(): void
   match(input: MatchInput, signal?: AbortSignal): Promise<Match>
   /**
-   * Last.fm genres for an Artist ("a; b; c"), null when it has none. The name
-   * is only the query; the trusted `id` keys the cache. Throws on provider errors.
+   * The iTunes genre for an Artist, null when it has none. The name is only the
+   * query; the trusted `id` keys the cache. Throws on provider errors.
    */
   genre(
     artist: { id: string; name: string },
-    apiKey: string,
     signal?: AbortSignal
   ): Promise<string | null>
 }

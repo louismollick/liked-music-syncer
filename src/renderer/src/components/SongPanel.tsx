@@ -224,9 +224,7 @@ export function SongPanel() {
                   : 'Standalone track'}
               </div>
               {detail.match.genre && (
-                <div className="text-zinc-400">
-                  Genre: {detail.match.genre} ({detail.match.genreSource})
-                </div>
+                <div className="text-zinc-400">Genre: {detail.match.genre}</div>
               )}
               {Object.keys(detail.enrichmentErrors).length > 0 && (
                 <div className="text-zinc-500 text-[12px] mt-1">

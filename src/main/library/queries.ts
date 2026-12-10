@@ -438,7 +438,6 @@ export class LibraryQueries {
         releaseYear: match?.release?.year ?? null,
         resolution: match?.resolutionMethod ?? null,
         genre: (full.genre as string | null) ?? null,
-        genreSource: full.genre ? 'Last.fm' : null,
       },
       lyrics: {
         status: row.lyrics_status,

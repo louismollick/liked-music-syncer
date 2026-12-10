@@ -4,13 +4,12 @@ import { files, tracks } from '../../src/main/library/schema'
 import { Harness, song } from './harness'
 
 const open: Harness[] = []
-async function started(lastfmApiKey = '') {
+async function started() {
   const h = new Harness()
   h.settings.remoteEnabled = false
   open.push(h)
   h.catalog.likes = [song('a', 'a', 0), song('b', 'b', 1), song('c', 'c', 2)]
   await h.start()
-  h.settings.lastfmApiKey = lastfmApiKey
   const id = (title: string) => h.rows().find((row) => row.title === title)!.id
   return { h, a: id('a'), b: id('b'), c: id('c') }
 }
@@ -71,7 +70,7 @@ describe('queued work counts', () => {
   })
 
   it('looks up genres only for matched, wanted tracks not already marked', async () => {
-    const { h, a, b } = await started('key')
+    const { h, a, b } = await started()
     h.db.update(tracks).set({ genre: 'rock' }).where(eq(tracks.id, a)).run()
     h.db
       .update(tracks)

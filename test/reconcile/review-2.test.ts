@@ -38,13 +38,12 @@ describe('second review fixes', () => {
   it('keeps genre and lyrics when providers fail during a Refresh', async () => {
     const h = harness()
     h.lyricsText = '[00:01.00]Hello'
-    h.settings.lastfmApiKey = 'key'
     h.matcher.genres.set('Test Artist', 'Rock')
     h.catalog.likes = [song('keep', 'Keep')]
     await h.start()
     const track = h.rows()[0]
     const before = readFileSync(absoluteFile(h, track.id))
-    h.matcher.genreError = new Error('Last.fm 503')
+    h.matcher.genreError = new Error('iTunes 503')
     vi.spyOn(h.deps.lyrics, 'find').mockResolvedValue({
       lyrics: null,
       spotifyTrackId: null,

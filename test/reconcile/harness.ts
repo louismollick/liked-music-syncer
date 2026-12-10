@@ -199,7 +199,7 @@ export class FakeMatcher implements Matcher {
       resolutionMethod: 'standalone',
     }
   }
-  /** Last.fm genre by artist name; null when the artist has none. */
+  /** iTunes genre by artist name; null when the artist has none. */
   genres = new Map<string, string>()
   genreError: Error | null = null
   genreCalls: string[] = []
@@ -268,7 +268,6 @@ export class Harness {
     remoteFolder: this.remote,
     lyricsEnabled: true,
     lyricsServerUrl: '',
-    lastfmApiKey: '',
     selectedAccountId: 'account-a',
     openAtLogin: false,
   }

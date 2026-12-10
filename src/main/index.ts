@@ -2,7 +2,6 @@ import { mkdirSync } from 'node:fs'
 import path from 'node:path'
 import { app, BrowserWindow, shell } from 'electron'
 import { hasSignedInAccount } from '../shared/accounts'
-import { hasGenreSource } from '../shared/ipc'
 import { createAudioDownloader } from './acquire/audio'
 import { createPotProvider } from './acquire/pot-provider'
 import { createYtDlpBinary } from './acquire/ytdlp-binary'
@@ -273,12 +272,6 @@ async function main() {
       } else {
         reconciler.markDirty()
       }
-      // A new key looks up genres for tracks that have none.
-      if (
-        hasGenreSource(next) &&
-        next.lastfmApiKey.trim() !== before.lastfmApiKey.trim()
-      )
-        reconciler.recheckGenres()
       return next
     },
     'settings:recheckLyrics': () => reconciler.recheckLyrics(),

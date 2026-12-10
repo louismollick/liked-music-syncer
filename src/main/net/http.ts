@@ -11,7 +11,7 @@ export type HostPolicyName =
   | 'lrclib'
   | 'petitlyrics'
   | 'netease'
-  | 'lastfm'
+  | 'itunes'
   | 'spotify'
   | 'lyrics-server'
   | 'youtube'
@@ -47,8 +47,9 @@ const POLICIES: Record<HostPolicyName, HostPolicy> = {
     timeoutMs: 15_000,
     retryDelaysMs: METADATA_RETRIES,
   },
-  lastfm: {
-    minIntervalMs: 250,
+  // The iTunes Search API allows roughly 20 requests a minute.
+  itunes: {
+    minIntervalMs: 3_000,
     timeoutMs: 15_000,
     retryDelaysMs: METADATA_RETRIES,
   },

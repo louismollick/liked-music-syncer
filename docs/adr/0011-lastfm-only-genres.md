@@ -1,4 +1,4 @@
-# Take genres only from Last.fm and drop MusicBrainz
+# Take genres only from Last.fm and drop MusicBrainz (superseded by ADR 0012)
 
 The app no longer talks to MusicBrainz. Genres come only from Last.fm artist top tags, filtered to a vendored list of recognized genre names. A successful lookup sets the genre, replacing any existing one, and a clean miss clears it. A failed lookup never strips a genre the track already has. Without a Last.fm API key, tracks keep the genre they have.
 

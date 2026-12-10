@@ -224,7 +224,7 @@ export const MIGRATIONS: string[] = [
   `
   CREATE INDEX tracks_album ON tracks(album, album_artist);
   `,
-  // 8: tracks marked for a one-time Last.fm genre lookup
+  // 8: tracks marked for a one-time genre lookup
   `
   ALTER TABLE tracks ADD COLUMN genre_requested INTEGER NOT NULL DEFAULT 0;
   `,
@@ -236,5 +236,16 @@ export const MIGRATIONS: string[] = [
   ALTER TABLE tracks DROP COLUMN mb_recording_id;
   UPDATE tracks SET genre_requested = 1
   WHERE match IS NOT NULL AND state NOT IN ('released', 'no_longer_wanted');
+  `,
+  // 10: Last.fm now needs a paid account, so iTunes fills empty genres (ADR 0012).
+  // Mark every wanted, matched track without a genre for a lookup, and drop the
+  // Last.fm failures and API key.
+  `
+  UPDATE tracks SET genre_requested = 1
+  WHERE (genre IS NULL OR genre = '') AND match IS NOT NULL
+    AND state NOT IN ('released', 'no_longer_wanted');
+  UPDATE tracks SET enrichment_errors = json_remove(enrichment_errors, '$.lastfm')
+  WHERE json_extract(enrichment_errors, '$.lastfm') IS NOT NULL;
+  DELETE FROM settings WHERE key = 'lastfmApiKey';
   `,
 ]

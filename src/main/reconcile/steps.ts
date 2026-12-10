@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { and, eq, inArray, isNull, ne, or, sql } from 'drizzle-orm'
-import { hasGenreSource, type Settings } from '../../shared/ipc'
+import type { Settings } from '../../shared/ipc'
 import type { AudioDownloader } from '../acquire/audio'
 import { makeSquareCover } from '../acquire/cover'
 import { fetchArtistPage } from '../artist-pages'
@@ -267,12 +267,7 @@ export function nextStep(
   )
     return 'lyrics'
   // A marked track gets its genre before it is rewritten and uploaded.
-  if (
-    track.genreRequested &&
-    hasGenreSource(settings) &&
-    !deferred.has(`genre:${track.id}`)
-  )
-    return 'genre'
+  if (track.genreRequested && !deferred.has(`genre:${track.id}`)) return 'genre'
   const desired = desiredFieldsFor(db, track)
   const sidecar = desiredSidecar(track)
   const sidecarSha = sidecar ? sha256(sidecar) : null
@@ -492,32 +487,53 @@ export async function runLyrics(
 }
 
 /**
- * Genres from Last.fm, the only genre source. Looked up for the primary
- * credited artist; null when no key is set or the artist has none.
- * Last.fm identifies artists by name, so the lookup is skipped (genre left
- * empty) for an Unidentified Artist and for a name that more than one Artist in
- * the library shares (ADR 0001).
+ * The most common genre on tracks whose primary credited artist is
+ * `artistId`, or null when none of them has one.
  */
-async function lastfmGenre(
+export function storedArtistGenre(db: Db, artistId: string): string | null {
+  const row = db
+    .select({ genre: tracks.genre })
+    .from(trackArtists)
+    .innerJoin(tracks, eq(tracks.id, trackArtists.trackId))
+    .where(
+      and(
+        eq(trackArtists.artistId, artistId),
+        eq(trackArtists.position, 0),
+        ne(tracks.genre, '')
+      )
+    )
+    .groupBy(tracks.genre)
+    .orderBy(sql`count(*) DESC`, tracks.genre)
+    .get()
+  return row?.genre ?? null
+}
+
+/**
+ * The genre for a match's primary credited artist (ADR 0012): the one the
+ * library already stores for that Artist, else the iTunes artist search; null
+ * when neither has one. An Unidentified Artist gets none, and since iTunes
+ * identifies artists by name, neither does a name that more than one Artist in
+ * the library shares (ADR 0001). Throws on iTunes errors.
+ */
+async function lookUpGenre(
   deps: StepDeps,
   match: Match,
   signal: AbortSignal
 ): Promise<string | null> {
-  const apiKey = deps.settings().lastfmApiKey.trim()
   const credit = match.artists[0]
-  if (!apiKey || !credit?.channelId) return null
+  if (!credit?.channelId) return null
+  const id = artistIdFor(credit)
+  const stored = storedArtistGenre(deps.db, id)
+  if (stored) return stored
   if (artistNameIsShared(deps.db, credit.name)) return null
-  return deps.matcher.genre(
-    { id: artistIdFor(credit), name: credit.name },
-    apiKey,
-    signal
-  )
+  return deps.matcher.genre({ id, name: credit.name }, signal)
 }
 
 /**
- * The one Last.fm lookup for a track marked by "Look up missing genres".
- * Returns false when Last.fm failed and the track stays marked for a later pass;
- * throws a connectivity error when the network is down.
+ * The genre step for a track marked by "Look up missing genres". A track that
+ * already has a genre keeps it without a lookup. Returns false when iTunes
+ * failed and the track stays marked for a later pass; throws a connectivity
+ * error when the network is down.
  */
 export async function runGenre(
   deps: StepDeps,
@@ -526,10 +542,10 @@ export async function runGenre(
 ): Promise<boolean> {
   const match = parseMatch(track)
   if (!match) return true
-  let genre: string | null = null
+  let genre = track.genre || null
   let failure: string | null = null
   try {
-    genre = await lastfmGenre(deps, match, run.signal)
+    genre ??= await lookUpGenre(deps, match, run.signal)
   } catch (error) {
     if (run.signal.aborted) throw error
     // A lost connection pauses the lane (ADR 0010) instead of counting as a failure.
@@ -550,13 +566,15 @@ export async function runGenre(
   )
     return true
   const errors = JSON.parse(current.enrichmentErrors) as Record<string, string>
-  delete errors.lastfm
-  if (failure) errors.lastfm = failure
+  delete errors.itunes
+  if (failure) errors.itunes = failure
   deps.db
     .update(tracks)
     .set({
-      // A failed lookup never strips a genre the track already has.
-      ...(failure ? {} : { genre, genreRequested: false }),
+      // A lookup never replaces or strips a genre the track already has.
+      ...(failure
+        ? {}
+        : { genre: current.genre || genre, genreRequested: false }),
       enrichmentErrors: JSON.stringify(errors),
       updatedAt: iso(deps),
     })
@@ -1286,17 +1304,17 @@ async function matchOnce(
   if (refreshed) return STALE
   run.progress(0.4)
   const errors: Record<string, string> = {}
-  // A failed lookup, or no Last.fm key, never strips what the track already has.
-  // A pending "Look up missing genres" request stays until Last.fm has been asked.
-  let genre = (recording ?? track).genre
-  let genreAsked = false
-  if (hasGenreSource(deps.settings())) {
+  // A track keeps the genre it has; only an empty one is looked up (ADR 0012).
+  // A failed lookup marks the track so the genre step tries again.
+  let genre = (recording ?? track).genre || null
+  let genreSettled = genre !== null
+  if (!genreSettled) {
     try {
-      genre = await lastfmGenre(deps, match, run.signal)
-      genreAsked = true
+      genre = await lookUpGenre(deps, match, run.signal)
+      genreSettled = true
     } catch (error) {
       if (run.signal.aborted) throw error
-      errors.lastfm = error instanceof Error ? error.message : String(error)
+      errors.itunes = error instanceof Error ? error.message : String(error)
     }
   }
   run.progress(0.6)
@@ -1442,7 +1460,7 @@ async function matchOnce(
             ? ((target ?? current).durationSeconds ?? match.durationSeconds)
             : match.durationSeconds,
         genre,
-        genreRequested: (target ?? current).genreRequested && !genreAsked,
+        genreRequested: !genreSettled,
         ...betterLyrics(
           lyricsForRecording(target ?? current, match),
           lyrics.values

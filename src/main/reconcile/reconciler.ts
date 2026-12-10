@@ -697,7 +697,7 @@ export class Reconciler {
     return this.queuedEnrichment(changed)
   }
 
-  /** Marks tracks without a genre for one lookup; manual only, like lyrics. */
+  /** Marks tracks without a genre for one genre lookup; manual only, like lyrics. */
   recheckGenres(): QueuedWork {
     const changed = this.db
       .update(tracks)
