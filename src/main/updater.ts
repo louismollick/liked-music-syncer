@@ -1,6 +1,6 @@
 import { readFileSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
-import { app, BrowserWindow } from 'electron'
+import { app, BrowserWindow, autoUpdater as squirrel } from 'electron'
 import { autoUpdater } from 'electron-updater'
 import type { ActivityView } from '../shared/ipc'
 import { needsAwake } from './background-model'
@@ -58,23 +58,37 @@ export function startUpdater(activity: () => ActivityView): void {
     error: (message) => console.error('[updater]', message),
   }
 
-  const check = () => void autoUpdater.checkForUpdates().catch(() => undefined)
+  // The logger already reports failed checks and downloads.
+  const check = () =>
+    void autoUpdater
+      .checkForUpdates()
+      .then((result) => result?.downloadPromise)
+      .catch(() => undefined)
   check()
   setInterval(check, CHECK_INTERVAL_MS)
 
-  // A newer release can finish downloading while an older one waits to install.
+  // electron-updater reports a download before Squirrel.Mac has staged it, and
+  // quitAndInstall before staging would quit whenever staging ends, idle or
+  // not. So wait for Squirrel's own event before looking for an idle moment.
   let downloaded: string | null = null
   let waiting: NodeJS.Timeout | null = null
   autoUpdater.on('update-downloaded', ({ version }) => {
     downloaded = version
+  })
+  const stopWaiting = () => {
+    if (waiting) clearInterval(waiting)
+    waiting = null
+  }
+  // A normal quit installs the staged update by itself.
+  app.on('before-quit', stopWaiting)
+  squirrel.on('update-downloaded', () => {
     if (waiting) return
     waiting = setInterval(() => {
       // Closing a window destroys it, so any window means one is open, even
       // if minimized or hidden behind another app.
       const windowOpen = BrowserWindow.getAllWindows().length > 0
       if (!downloaded || windowOpen || !idle(activity())) return
-      if (waiting) clearInterval(waiting)
-      waiting = null
+      stopWaiting()
       console.log('[updater] installing', downloaded)
       writeFileSync(relaunchFile(), downloaded)
       autoUpdater.quitAndInstall()
