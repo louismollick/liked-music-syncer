@@ -38,11 +38,31 @@ jobs:
       - run: pnpm tools:fetch
       # Must use the certificate installed apps were signed with: Squirrel.Mac
       # rejects an update whose signature doesn't match the running app's.
-      # Without notarization credentials electron-builder skips notarizing.
-      - name: Build signed zip
+      # Imported here because electron-builder 26.8's own CSC_LINK import
+      # unlocks its keychain with the certificate's password and fails.
+      - name: Import signing certificate
         env:
           CSC_LINK: ${{ secrets.CSC_LINK }}
           CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+        run: |
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          password="$(openssl rand -base64 24)"
+          echo "$CSC_LINK" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          security import "$RUNNER_TEMP/cert.p12" -k "$keychain" -P "$CSC_KEY_PASSWORD" \
+            -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain"
+          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+          rm "$RUNNER_TEMP/cert.p12"
+          # The certificate's issuer, in case the runner lacks it.
+          curl -fsSL -o "$RUNNER_TEMP/wwdr.cer" https://www.apple.com/certificateauthority/AppleWWDRCAG3.cer
+          security import "$RUNNER_TEMP/wwdr.cer" -k "$keychain" || true
+          security find-identity -v -p codesigning "$keychain" | tail -1
+      # Without notarization credentials electron-builder skips notarizing.
+      - name: Build signed zip
+        env:
           MAIN_VITE_AUTO_UPDATE: 'true'
         run: |
           pnpm exec electron-vite build
