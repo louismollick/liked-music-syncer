@@ -26,6 +26,7 @@ quarantine downloads:
 
 ```bash
 gh release download --repo louismollick/liked-music-syncer --pattern '*.zip' --dir /tmp/liked-music
+rm -rf '/Applications/Liked Music.app'
 ditto -x -k /tmp/liked-music/*.zip /Applications
 open '/Applications/Liked Music.app'
 ```
@@ -34,7 +35,7 @@ The build is signed with an Apple Development certificate and isn't notarized,
 so macOS blocks a zip downloaded in a browser.
 
 After that the app updates itself. It checks hourly, downloads in the
-background, and installs while nothing is syncing and its window is closed,
+background, and installs while nothing is syncing, syncing isn't paused and its window is closed,
 then relaunches into the menu bar. A downloaded update also installs when you
 quit. Builds from source never update themselves; only release builds from CI
 turn the updater on ([ADR 0012](docs/adr/0012-self-update-from-github-releases.md)).

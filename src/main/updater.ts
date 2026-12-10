@@ -36,9 +36,13 @@ export function relaunchedByUpdate(): boolean {
   }
 }
 
-/** Nothing is checking, downloading, tagging or uploading, or about to. */
+/**
+ * Nothing is checking, downloading, tagging or uploading, or about to, and
+ * syncing isn't paused: a pause lives in memory and a relaunch would undo it.
+ */
 function idle(view: ActivityView): boolean {
   return (
+    !view.paused &&
     !view.checking &&
     view.current === null &&
     view.uploading.length === 0 &&
@@ -53,8 +57,6 @@ export function startUpdater(activity: () => ActivityView): void {
     warn: (message) => console.warn('[updater]', message),
     error: (message) => console.error('[updater]', message),
   }
-  // An 'error' event without a listener would throw; the logger has it already.
-  autoUpdater.on('error', () => undefined)
 
   const check = () => void autoUpdater.checkForUpdates().catch(() => undefined)
   check()
@@ -67,9 +69,9 @@ export function startUpdater(activity: () => ActivityView): void {
     downloaded = version
     if (waiting) return
     waiting = setInterval(() => {
-      const windowOpen = BrowserWindow.getAllWindows().some((w) =>
-        w.isVisible()
-      )
+      // Closing a window destroys it, so any window means one is open, even
+      // if minimized or hidden behind another app.
+      const windowOpen = BrowserWindow.getAllWindows().length > 0
       if (!downloaded || windowOpen || !idle(activity())) return
       if (waiting) clearInterval(waiting)
       waiting = null
