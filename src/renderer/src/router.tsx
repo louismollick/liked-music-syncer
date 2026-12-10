@@ -16,6 +16,7 @@ import { Palette } from './components/Palette'
 import { SongPanel } from './components/SongPanel'
 import { useEvent } from './lib/api'
 import { useAppState } from './lib/app-state'
+import { NoticeLine } from './lib/notice'
 import { TabSearchesProvider, useRememberedSearches } from './lib/tabs'
 import { ActivityPage } from './pages/ActivityPage'
 import { AlbumPage } from './pages/AlbumPage'
@@ -60,6 +61,7 @@ function RootLayout() {
         </main>
         <NeedsAttentionDrawer />
         <Palette />
+        <NoticeLine />
       </div>
     </TabSearchesProvider>
   )

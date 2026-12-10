@@ -183,3 +183,18 @@ describe('explicit destination delete', () => {
     expect(readFileSync(nextFile).equals(bytes)).toBe(true)
   })
 })
+
+describe('delete reports only songs it acts on', () => {
+  it('does not report a remote delete for a song that was never uploaded', async () => {
+    const h = harness()
+    h.settings.remoteEnabled = false
+    h.catalog.likes = [song('local-only')]
+    await h.start()
+    await h.stop()
+    const track = h.rows()[0]
+    unwanted(h, track.id)
+    expect(deleteTracks(h.deps, [track.id], 'remote')).toEqual([])
+    expect(h.db.select().from(tombstones).all()).toEqual([])
+    expect(deleteTracks(h.deps, [track.id], 'local')).toEqual([track.id])
+  })
+})

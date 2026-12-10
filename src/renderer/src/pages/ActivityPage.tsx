@@ -2,6 +2,7 @@ import { useNavigate } from '@tanstack/react-router'
 import { Check, TriangleAlert } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useRef } from 'react'
 import type { ActivityTrackView } from '../../../shared/ipc'
+import { outageText } from '../../../shared/status'
 import { PageTitle } from '../components/layout/Page'
 import { Artwork } from '../components/ui/Artwork'
 import { Button } from '../components/ui/Button'
@@ -236,6 +237,10 @@ export function ActivityPage() {
                 </button>
               ) : activity?.checking ? (
                 'Checking your liked songs…'
+              ) : activity?.paused ? (
+                'Paused'
+              ) : outageText(activity) ? (
+                outageText(activity)
               ) : upNext.length ? (
                 'Waiting to start…'
               ) : (

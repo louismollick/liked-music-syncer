@@ -4,9 +4,11 @@ import { type Crumb, Crumbs } from '../components/layout/Page'
 import { SongTable } from '../components/SongTable'
 import { Artwork } from '../components/ui/Artwork'
 import { Button } from '../components/ui/Button'
+import { useAcknowledge } from '../lib/actions'
 import { invoke, useLibraryData } from '../lib/api'
 import { useDominantColor } from '../lib/dominant-color'
 import { formatMinutes, plural } from '../lib/format'
+import { useAction } from '../lib/notice'
 
 export function AlbumPage() {
   const { albumKey } = useParams({ strict: false }) as { albumKey: string }
@@ -19,6 +21,10 @@ export function AlbumPage() {
     [albumKey]
   )
   const tint = useDominantColor(data?.album.coverUrl ?? null)
+  const refresh = useAction(() =>
+    invoke('library:refresh', { kind: 'album', key: albumKey })
+  )
+  const acknowledge = useAcknowledge()
   if (data === undefined) return null
   if (data === null)
     return (
@@ -91,14 +97,15 @@ export function AlbumPage() {
                 {formatMinutes(album.durationSeconds)}
               </span>
               <Button
-                onClick={() =>
-                  void invoke('library:refresh', {
-                    kind: 'album',
-                    key: album.key,
+                icon={RefreshCw}
+                onClick={async () =>
+                  acknowledge(await refresh.run(), {
+                    queued: 'refresh',
+                    none: 'Nothing to refresh',
                   })
                 }
               >
-                <RefreshCw className="w-3.5 h-3.5" /> Refresh
+                Refresh
               </Button>
             </div>
           </div>

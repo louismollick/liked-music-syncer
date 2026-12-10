@@ -18,6 +18,7 @@ import type {
   ActivityTrackView,
   ActivityView,
   AttentionItemView,
+  QueuedWork,
   RefreshScope,
 } from '../../shared/ipc'
 import { STAGE_WEIGHTS } from '../../shared/status'
@@ -616,7 +617,8 @@ export class Reconciler {
     }
   }
 
-  refresh(scope: RefreshScope): void {
+  /** Re-runs every step for the scope's wanted tracks; counts what was queued. */
+  refresh(scope: RefreshScope): QueuedWork {
     const now = this.deps.now().toISOString()
     let ids: string[] = []
     if (scope.kind === 'track') ids = [scope.id]
@@ -644,10 +646,13 @@ export class Reconciler {
         .all()
         .map((r) => r.id)
     }
-    if (ids.length === 0) return
+    // Only the artist scope also checks a catalog.
+    const checking = scope.kind === 'artist'
+    if (ids.length === 0) return { songs: 0, ahead: 0, checking }
     invalidateReleaseCache()
+    let songs = 0
     for (let i = 0; i < ids.length; i += 500) {
-      this.db
+      songs += this.db
         .update(tracks)
         .set({
           refreshRequested: true,
@@ -664,32 +669,89 @@ export class Reconciler {
             sql`state NOT IN ('no_longer_wanted', 'released')`
           )
         )
-        .run()
+        .returning({ id: tracks.id })
+        .all().length
     }
     this.deps.onLibraryChanged(ids.length > 500 ? null : ids)
     this.markDirty()
+    return { songs, ahead: 0, checking }
   }
 
-  /** Manual retry only; completed lookups have no expiry. */
-  recheckLyrics(): void {
-    this.db
+  /**
+   * Manual retry only; completed lookups have no expiry. Clears every
+   * non-synced checkpoint, so a track that needs attention or is unwanted
+   * rechecks once it is back, but counts only tracks queued now.
+   */
+  recheckLyrics(): QueuedWork {
+    const changed = this.db
       .update(tracks)
       .set({ lyricsCheckedAt: null })
-      .where(sql`${tracks.lyricsStatus} != 'synced'`)
-      .run()
-    this.deps.onLibraryChanged(null)
-    this.markDirty()
+      .where(
+        and(
+          sql`${tracks.lyricsStatus} != 'synced'`,
+          isNotNull(tracks.lyricsCheckedAt)
+        )
+      )
+      .returning({ id: tracks.id, state: tracks.state, match: tracks.match })
+      .all()
+    return this.queuedEnrichment(changed)
   }
 
-  /** Marks tracks without a genre for one Last.fm lookup; manual only, like lyrics. */
-  recheckGenres(): void {
-    this.db
+  /** Marks tracks without a genre for one lookup; manual only, like lyrics. */
+  recheckGenres(): QueuedWork {
+    const changed = this.db
       .update(tracks)
       .set({ genreRequested: true })
-      .where(sql`${tracks.genre} IS NULL OR ${tracks.genre} = ''`)
-      .run()
-    this.deps.onLibraryChanged(null)
+      .where(
+        and(
+          sql`(${tracks.genre} IS NULL OR ${tracks.genre} = '')`,
+          eq(tracks.genreRequested, false)
+        )
+      )
+      .returning({ id: tracks.id, state: tracks.state, match: tracks.match })
+      .all()
+    return this.queuedEnrichment(changed)
+  }
+
+  /**
+   * Counts the changed tracks the planner will now work on, and the download
+   * work queued ahead of them (lyrics and genre-only work runs last).
+   */
+  private queuedEnrichment(
+    changed: Array<{ id: string; state: string; match: string | null }>
+  ): QueuedWork {
+    if (changed.length === 0) return { songs: 0, ahead: 0, checking: false }
+    this.deps.onLibraryChanged(
+      changed.length > 500 ? null : changed.map((row) => row.id)
+    )
     this.markDirty()
+    // Plan now (the lanes skip it while paused) so the count follows what
+    // will really run, e.g. not a track with an outside edit. Not while the
+    // library folder is changing or unavailable: then count wanted, matched
+    // tracks and leave out what is ahead.
+    const canPlan = this.libraryReady && !this.folderChangePromise
+    if (canPlan) this.plan()
+    const queued = changed.filter((row) =>
+      canPlan
+        ? this.planned.has(row.id) || this.flights.has(row.id)
+        : row.match &&
+          (row.state === 'pending' ||
+            row.state === 'done' ||
+            row.state === 'working')
+    )
+    if (queued.length === 0 || !canPlan)
+      return { songs: queued.length, ahead: 0, checking: false }
+    const own = new Set(queued.map((row) => row.id))
+    let ahead = 0
+    for (const [trackId, step] of this.planned)
+      if (
+        !own.has(trackId) &&
+        laneOf(step) === 'acquire' &&
+        step !== 'lyrics' &&
+        step !== 'genre'
+      )
+        ahead += 1
+    return { songs: queued.length, ahead, checking: false }
   }
 
   retry(trackId: string): void {
@@ -714,7 +776,7 @@ export class Reconciler {
   }
 
   /** Retry every track that needs attention, and re-check failed sources. */
-  retryAll(): void {
+  retryAll(): QueuedWork {
     const ids = this.db
       .update(tracks)
       .set({
@@ -733,9 +795,13 @@ export class Reconciler {
     this.pauses.acquire = null
     this.pauses.upload = null
     this.markDirty()
-    if (this.sourceErrors.has(REMOTE_AUDIT)) void this.auditRemote()
-    if ([...this.sourceErrors.keys()].some((key) => key !== REMOTE_AUDIT))
-      void this.check()
+    const audit = this.sourceErrors.has(REMOTE_AUDIT)
+    const sources = [...this.sourceErrors.keys()].some(
+      (key) => key !== REMOTE_AUDIT
+    )
+    if (audit) void this.auditRemote()
+    if (sources) void this.check()
+    return { songs: ids.length, ahead: 0, checking: audit || sources }
   }
 
   /** Outside Edit: restore the app's version of the file. */

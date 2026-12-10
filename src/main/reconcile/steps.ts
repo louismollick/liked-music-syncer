@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { and, eq, inArray, isNull, ne, or, sql } from 'drizzle-orm'
-import type { Settings } from '../../shared/ipc'
+import { hasGenreSource, type Settings } from '../../shared/ipc'
 import type { AudioDownloader } from '../acquire/audio'
 import { makeSquareCover } from '../acquire/cover'
 import { fetchArtistPage } from '../artist-pages'
@@ -269,7 +269,7 @@ export function nextStep(
   // A marked track gets its genre before it is rewritten and uploaded.
   if (
     track.genreRequested &&
-    settings.lastfmApiKey.trim() &&
+    hasGenreSource(settings) &&
     !deferred.has(`genre:${track.id}`)
   )
     return 'genre'
@@ -1290,7 +1290,7 @@ async function matchOnce(
   // A pending "Look up missing genres" request stays until Last.fm has been asked.
   let genre = (recording ?? track).genre
   let genreAsked = false
-  if (deps.settings().lastfmApiKey.trim()) {
+  if (hasGenreSource(deps.settings())) {
     try {
       genre = await lastfmGenre(deps, match, run.signal)
       genreAsked = true
@@ -2565,7 +2565,6 @@ export function deleteTracks(
         )
         .get()
       if (track?.state !== 'no_longer_wanted' || active) continue
-      deleted.push(trackId)
       mergeCleanupIntoDelete(db, trackId, where)
       const file = db
         .select()
@@ -2643,6 +2642,17 @@ export function deleteTracks(
         .from(tombstones)
         .where(eq(tombstones.trackId, trackId))
         .get()
+      // Reported as deleted only when something is, or will be, removed: e.g.
+      // "From the remote" on a song that was never uploaded does nothing.
+      const removed =
+        (where !== 'remote' && file) || (where !== 'local' && upload)
+      const queued = db
+        .select({ id: tombstones.id })
+        .from(tombstones)
+        .where(and(eq(tombstones.trackId, trackId), isNull(tombstones.doneAt)))
+        .get()
+      if (removed || queued || (!stillFile && !stillUpload))
+        deleted.push(trackId)
       if (!stillFile && !stillUpload && !hasTombstone) {
         db.delete(trackArtists).where(eq(trackArtists.trackId, trackId)).run()
         db.delete(contributions)

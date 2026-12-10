@@ -15,6 +15,7 @@ import type {
   SpotifySessionView,
 } from '../../../shared/ipc'
 import { invoke, useEvent } from './api'
+import { notifyError } from './notice'
 
 interface AppState {
   spotify: SpotifySessionView | null
@@ -44,13 +45,13 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   const [paletteOpen, setPaletteOpen] = useState(false)
 
   const loadCounts = useCallback(
-    () => void invoke('library:counts').then(setCounts),
+    () => void invoke('library:counts').then(setCounts, notifyError),
     []
   )
   useEffect(() => {
-    void invoke('spotify:get').then(setSpotify)
-    void invoke('session:get').then(setSession)
-    void invoke('settings:get').then(setSettings)
+    void invoke('spotify:get').then(setSpotify, notifyError)
+    void invoke('session:get').then(setSession, notifyError)
+    void invoke('settings:get').then(setSettings, notifyError)
     loadCounts()
   }, [loadCounts])
   useEvent('spotify:changed', setSpotify)
@@ -62,8 +63,10 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     countsTimer.current = setTimeout(loadCounts, 400)
   })
 
+  // State follows the `settings:changed` event, which is never staler than this
+  // call's response. A failure goes to the notice.
   const updateSettings = useCallback(async (patch: Partial<Settings>) => {
-    setSettings(await invoke('settings:update', patch))
+    await invoke('settings:update', patch).catch(notifyError)
   }, [])
 
   const value = useMemo<AppState>(
@@ -110,7 +113,7 @@ const ActivityContext = createContext<ActivityView | null>(null)
 export function ActivityProvider({ children }: { children: React.ReactNode }) {
   const [activity, setActivity] = useState<ActivityView | null>(null)
   useEffect(() => {
-    void invoke('activity:get').then(setActivity)
+    void invoke('activity:get').then(setActivity, notifyError)
   }, [])
   useEvent('activity:changed', setActivity)
   // Progress ticks carry only the tracks being worked on, not the lists.
