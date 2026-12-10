@@ -17,6 +17,28 @@ Music); this app builds the library.
 - Unliked songs are never deleted automatically. They show up under
   Songs → No longer wanted, where you can delete them.
 
+## Install
+
+Each commit to `master` publishes a signed build to
+[Releases](https://github.com/louismollick/liked-music-syncer/releases)
+(Apple Silicon only). Install the latest with the GitHub CLI, which doesn't
+quarantine downloads:
+
+```bash
+gh release download --repo louismollick/liked-music-syncer --pattern '*.zip' --dir /tmp/liked-music
+ditto -x -k /tmp/liked-music/*.zip /Applications
+open '/Applications/Liked Music.app'
+```
+
+The build is signed with an Apple Development certificate and isn't notarized,
+so macOS blocks a zip downloaded in a browser.
+
+After that the app updates itself. It checks hourly, downloads in the
+background, and installs while nothing is syncing and its window is closed,
+then relaunches into the menu bar. A downloaded update also installs when you
+quit. Builds from source never update themselves; only release builds from CI
+turn the updater on ([ADR 0012](docs/adr/0012-self-update-from-github-releases.md)).
+
 Domain terms are defined in [`CONTEXT.md`](CONTEXT.md); design decisions are in
 [`docs/adr/`](docs/adr).
 
@@ -42,7 +64,7 @@ pnpm lint          # biome
 pnpm typecheck     # main, renderer, tests
 pnpm test          # vitest (uses real SQLite, ffmpeg and rclone's local backend)
 pnpm build:unpack  # local unpacked .app in release/
-pnpm build:mac     # signed and notarized when Apple credentials are in the environment
+pnpm build:mac     # signed and notarized when Apple credentials are in the environment; no updater
 ```
 
 Local unpacked builds disable hardened runtime so ad-hoc signatures can load

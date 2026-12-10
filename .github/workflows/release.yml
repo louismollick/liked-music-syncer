@@ -1,0 +1,73 @@
+name: Release
+
+# Every push to master publishes a signed build that installed apps update to
+# (ADR 0012).
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+# Runs queue instead of overlapping, so releases publish in push order.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+env:
+  VERSION: 1.0.${{ github.run_number }}
+  KEEP_RELEASES: 5
+
+jobs:
+  release:
+    name: Build, smoke test and publish
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm tools:fetch
+      # Must use the certificate installed apps were signed with: Squirrel.Mac
+      # rejects an update whose signature doesn't match the running app's.
+      # Without notarization credentials electron-builder skips notarizing.
+      - name: Build signed zip
+        env:
+          CSC_LINK: ${{ secrets.CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+          MAIN_VITE_AUTO_UPDATE: 'true'
+        run: |
+          pnpm exec electron-vite build
+          pnpm exec electron-builder --mac zip --arm64 --publish never \
+            -c.forceCodeSigning=true -c.extraMetadata.version="$VERSION"
+      # A build that can't launch could never fetch its own fix, so test the
+      # exact zip that gets published.
+      - name: Smoke test the zip
+        run: |
+          ditto -x -k "release/liked-music-$VERSION-arm64-mac.zip" "$RUNNER_TEMP/smoke"
+          app="$RUNNER_TEMP/smoke/Liked Music.app"
+          codesign --verify --deep --strict "$app"
+          "$app/Contents/MacOS/Liked Music" --smoke-test
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v$VERSION" \
+            "release/liked-music-$VERSION-arm64-mac.zip" \
+            "release/liked-music-$VERSION-arm64-mac.zip.blockmap" \
+            release/latest-mac.yml \
+            --target "$GITHUB_SHA" --title "$VERSION" --latest \
+            --notes "Built from $GITHUB_SHA."
+      - name: Prune old releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release list --limit 100 --json tagName,createdAt \
+            --jq "sort_by(.createdAt) | reverse | .[$KEEP_RELEASES:] | .[].tagName" |
+            while read -r tag; do gh release delete "$tag" --yes --cleanup-tag; done

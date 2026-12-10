@@ -46,6 +46,8 @@ export function startBackground(deps: {
   settings: SettingsStore
   isSignedIn: () => boolean
   createWindow: (route?: '/activity') => BrowserWindow
+  /** The updater relaunched the app, so it returns to the menu bar. */
+  startHidden: boolean
 }): Background {
   const { reconciler, settings, isSignedIn } = deps
 
@@ -76,7 +78,7 @@ export function startBackground(deps: {
   // against the typings; a signed, packaged app is needed to see it fire.
   const openedAtLogin =
     app.isPackaged && app.getLoginItemSettings().wasOpenedAtLogin
-  if (openedAtLogin) app.dock?.hide()
+  if (openedAtLogin || deps.startHidden) app.dock?.hide()
   else showWindow()
 
   // Dev runs must not register the Electron binary as a login item.
