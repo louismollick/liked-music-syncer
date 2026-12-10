@@ -70,10 +70,13 @@ export function startUpdater(activity: () => ActivityView): void {
   // electron-updater reports a download before Squirrel.Mac has staged it, and
   // quitAndInstall before staging would quit whenever staging ends, idle or
   // not. So wait for Squirrel's own event before looking for an idle moment.
+  // Every hourly check stages the download again, so `staged` drops meanwhile.
   let downloaded: string | null = null
+  let staged = false
   let waiting: NodeJS.Timeout | null = null
   autoUpdater.on('update-downloaded', ({ version }) => {
     downloaded = version
+    staged = false
   })
   const stopWaiting = () => {
     if (waiting) clearInterval(waiting)
@@ -82,12 +85,13 @@ export function startUpdater(activity: () => ActivityView): void {
   // A normal quit installs the staged update by itself.
   app.on('before-quit', stopWaiting)
   squirrel.on('update-downloaded', () => {
+    staged = true
     if (waiting) return
     waiting = setInterval(() => {
       // Closing a window destroys it, so any window means one is open, even
       // if minimized or hidden behind another app.
       const windowOpen = BrowserWindow.getAllWindows().length > 0
-      if (!downloaded || windowOpen || !idle(activity())) return
+      if (!staged || !downloaded || windowOpen || !idle(activity())) return
       stopWaiting()
       console.log('[updater] installing', downloaded)
       writeFileSync(relaunchFile(), downloaded)
