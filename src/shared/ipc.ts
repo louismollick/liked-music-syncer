@@ -18,6 +18,21 @@ export const settingsSchema = z.object({
 })
 export type Settings = z.infer<typeof settingsSchema>
 
+/** Genre lookups have a source to ask. Today that is Last.fm, with a key. */
+export function hasGenreSource(settings: Settings): boolean {
+  return Boolean(settings.lastfmApiKey.trim())
+}
+
+/** What a manual action queued, so the renderer can say so without claiming it is done. */
+export interface QueuedWork {
+  /** Tracks that changed and will be worked on again. */
+  songs: number
+  /** Download work queued ahead of them; lyrics and genre-only work runs last. */
+  ahead: number
+  /** A liked songs, catalog or remote check started as well. */
+  checking: boolean
+}
+
 /** Visible Activity stage for a Track Step. */
 export type ActivityStage =
   | 'matching'
@@ -151,7 +166,14 @@ export interface SongRowView {
   durationSeconds: number | null
   lyricsStatus: LyricsFilter
   remoteState: RemoteState
-  state: 'pending' | 'working' | 'done' | 'needs_attention' | 'no_longer_wanted'
+  state:
+    | 'pending'
+    | 'working'
+    | 'done'
+    | 'needs_attention'
+    | 'no_longer_wanted'
+    /** The user stopped managing its file (Stop managing). */
+    | 'released'
   /** ISO time of the Liked Date, or null when no liked contribution backs the track. */
   likedAt: string | null
   /** True when only a full-discography catalog backs the track. */
@@ -274,8 +296,8 @@ export interface LibraryCounts {
 export interface InvokeMap {
   'settings:get': [void, Settings]
   'settings:update': [Partial<Settings>, Settings]
-  'settings:recheckLyrics': [void, void]
-  'settings:recheckGenres': [void, void]
+  'settings:recheckLyrics': [void, QueuedWork]
+  'settings:recheckGenres': [void, QueuedWork]
   'settings:chooseFolder': [void, string | null]
   'spotify:get': [void, SpotifySessionView]
   'spotify:signIn': [void, SpotifySessionView]
@@ -290,7 +312,7 @@ export interface InvokeMap {
   'activity:resume': [void, void]
   'activity:refreshCatalogs': [void, void]
   'activity:retry': [string, void]
-  'activity:retryAll': [void, void]
+  'activity:retryAll': [void, QueuedWork]
   'activity:rewrite': [string, void]
   'activity:stopManaging': [string, void]
   'library:counts': [void, LibraryCounts]
@@ -305,7 +327,7 @@ export interface InvokeMap {
     { artistId: string; fullDiscography: boolean },
     void,
   ]
-  'library:refresh': [RefreshScope, void]
+  'library:refresh': [RefreshScope, QueuedWork]
   'library:delete': [z.infer<typeof deleteRequestSchema>, string[]]
   'library:unmanaged': [void, Array<{ path: string; size: number }>]
   'app:showInFinder': [string, void]

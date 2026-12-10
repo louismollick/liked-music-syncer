@@ -6,9 +6,11 @@ import { Crumbs, Section } from '../components/layout/Page'
 import { SongTable } from '../components/SongTable'
 import { Artwork } from '../components/ui/Artwork'
 import { Button } from '../components/ui/Button'
+import { useAcknowledge } from '../lib/actions'
 import { invoke, useLibraryData } from '../lib/api'
 import { useDominantColor } from '../lib/dominant-color'
 import { plural } from '../lib/format'
+import { useAction } from '../lib/notice'
 
 export function ArtistPage() {
   const { artistId } = useParams({ strict: false }) as { artistId: string }
@@ -17,6 +19,13 @@ export function ArtistPage() {
     [artistId]
   )
   const tint = useDominantColor(data?.artist.imageUrl ?? null)
+  const refresh = useAction(() =>
+    invoke('library:refresh', {
+      kind: 'artist',
+      id: data?.artist.id ?? artistId,
+    })
+  )
+  const acknowledge = useAcknowledge()
   if (data === undefined) return null
   if (data === null)
     return (
@@ -59,14 +68,16 @@ export function ArtistPage() {
                 />
               )}
               <Button
-                onClick={() =>
-                  void invoke('library:refresh', {
-                    kind: 'artist',
-                    id: artist.id,
+                icon={RefreshCw}
+                onClick={async () =>
+                  acknowledge(await refresh.run(), {
+                    queued: 'refresh',
+                    none: 'Nothing to refresh',
+                    checking: 'Checking catalog',
                   })
                 }
               >
-                <RefreshCw className="w-3.5 h-3.5" /> Refresh
+                Refresh
               </Button>
             </div>
           </div>

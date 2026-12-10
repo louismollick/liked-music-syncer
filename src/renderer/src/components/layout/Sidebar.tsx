@@ -22,6 +22,7 @@ import {
 import { invoke } from '../../lib/api'
 import { useActivity, useAppState } from '../../lib/app-state'
 import { cx, plural } from '../../lib/format'
+import { notifyError } from '../../lib/notice'
 import { useTabLinkSearch } from '../../lib/tabs'
 import { Artwork } from '../ui/Artwork'
 import { IconButton } from '../ui/Button'
@@ -60,7 +61,7 @@ function StatusSection() {
 
   const check = () => {
     setSpinning(true)
-    void invoke('activity:check')
+    void invoke('activity:check').catch(notifyError)
     setTimeout(() => setSpinning(false), 900)
   }
 
@@ -117,10 +118,10 @@ function StatusSection() {
             onClick={(event) => {
               event.preventDefault()
               event.stopPropagation()
-              if (paused) void invoke('activity:resume')
+              if (paused) void invoke('activity:resume').catch(notifyError)
               else check()
             }}
-            className="w-10 h-10 shrink-0 rounded-md border border-line flex items-center justify-center text-zinc-300 hover:text-white hover:bg-white/10 disabled:opacity-30"
+            className="w-10 h-10 shrink-0 rounded-md border border-line flex items-center justify-center text-zinc-300 enabled:hover:text-white enabled:hover:bg-white/10 disabled:opacity-40"
           >
             {paused ? (
               <Play className="w-[18px] h-[18px]" strokeWidth={1.8} />

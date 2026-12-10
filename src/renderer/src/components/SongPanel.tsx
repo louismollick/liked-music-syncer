@@ -2,9 +2,12 @@ import { Link } from '@tanstack/react-router'
 import { FolderOpen, RefreshCw, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { TrackDetailView } from '../../../shared/ipc'
+import { useAcknowledge } from '../lib/actions'
 import { invoke, useEvent } from '../lib/api'
 import { useAppState } from '../lib/app-state'
 import { cx, formatDate } from '../lib/format'
+import { notifyError, useAction } from '../lib/notice'
+import { OutsideEditActions } from './NeedsAttention'
 import { Artwork } from './ui/Artwork'
 import { Button, IconButton } from './ui/Button'
 
@@ -55,7 +58,8 @@ function Row({
 /** Slides in from the right with one song's Match, sources, files and remote state. */
 export function SongPanel() {
   const { songId, closeSong } = useAppState()
-  const [detail, setDetail] = useState<TrackDetailView | null>(null)
+  // undefined while loading; null once the song is gone from the Library.
+  const [detail, setDetail] = useState<TrackDetailView | null>()
   const latest = useRef<string | null>(null)
   latest.current = songId
   const load = () => {
@@ -64,13 +68,17 @@ export function SongPanel() {
     void invoke('library:track', id).then((next) => {
       // Ignore a slower response for a song the user has moved away from.
       if (latest.current === id) setDetail(next)
-    })
+    }, notifyError)
   }
   // biome-ignore lint/correctness/useExhaustiveDependencies: reload when the song changes
   useEffect(() => {
-    setDetail(null)
+    setDetail(undefined)
     load()
   }, [songId])
+  const refresh = useAction((id: string) =>
+    invoke('library:refresh', { kind: 'track', id })
+  )
+  const acknowledge = useAcknowledge()
   useEvent('library:changed', (event) => {
     if (songId && (!event.trackIds || event.trackIds.includes(songId))) load()
   })
@@ -102,6 +110,11 @@ export function SongPanel() {
             <X className="w-4 h-4" />
           </IconButton>
         </div>
+        {open && detail === null && (
+          <div className="text-zinc-500">
+            This song is no longer in your Library.
+          </div>
+        )}
         {song && detail && (
           <div className="fade-in">
             <Artwork
@@ -148,22 +161,12 @@ export function SongPanel() {
                     <div>
                       Changed outside the app: {detail.outsideEdit.join(', ')}.
                     </div>
-                    <div className="flex gap-2 mt-3">
-                      <Button
-                        size="sm"
-                        onClick={() => void invoke('activity:rewrite', song.id)}
-                      >
-                        Rewrite
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() =>
-                          void invoke('activity:stopManaging', song.id)
-                        }
-                      >
-                        Stop managing
-                      </Button>
+                    <div className="flex gap-1.5 mt-3">
+                      <OutsideEditActions
+                        key={song.id}
+                        id={song.id}
+                        title={song.title}
+                      />
                     </div>
                   </>
                 ) : (
@@ -173,7 +176,11 @@ export function SongPanel() {
                       <Button
                         size="sm"
                         className="mt-3"
-                        onClick={() => void invoke('activity:retry', song.id)}
+                        onClick={() =>
+                          void invoke('activity:retry', song.id).catch(
+                            notifyError
+                          )
+                        }
                       >
                         Retry
                       </Button>
@@ -258,19 +265,38 @@ export function SongPanel() {
             <div className="flex gap-2 pt-4">
               <Button
                 variant="primary"
-                onClick={() =>
-                  void invoke('library:refresh', { kind: 'track', id: song.id })
+                icon={RefreshCw}
+                // The app leaves unwanted and released songs alone.
+                disabled={
+                  song.state === 'no_longer_wanted' || song.state === 'released'
+                }
+                title={
+                  song.state === 'no_longer_wanted'
+                    ? 'No longer wanted'
+                    : song.state === 'released'
+                      ? 'No longer managed'
+                      : undefined
+                }
+                onClick={async () =>
+                  acknowledge(await refresh.run(song.id), {
+                    queued: 'refresh',
+                    none: 'Nothing to refresh',
+                  })
                 }
               >
-                <RefreshCw className="w-3.5 h-3.5" /> Refresh
+                Refresh
               </Button>
               {detail.file.absolutePath && (
                 <Button
+                  icon={FolderOpen}
                   onClick={() =>
-                    void invoke('app:showInFinder', detail.file.absolutePath!)
+                    void invoke(
+                      'app:showInFinder',
+                      detail.file.absolutePath!
+                    ).catch(notifyError)
                   }
                 >
-                  <FolderOpen className="w-3.5 h-3.5" /> Show in Finder
+                  Show in Finder
                 </Button>
               )}
             </div>

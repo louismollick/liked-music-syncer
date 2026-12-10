@@ -3,6 +3,7 @@ import { useState } from 'react'
 import type { ArtistView } from '../../../shared/ipc'
 import { invoke } from '../lib/api'
 import { cx } from '../lib/format'
+import { notifyError } from '../lib/notice'
 import { Tooltip } from './ui/Tooltip'
 
 const LOOK = {
@@ -26,6 +27,8 @@ const LOOK = {
  * Turns an artist's Full Discography on or off. While on, hovering previews
  * turning it off: a red X. Not right after turning it on, though, while the
  * pointer is still on the button, or the click would look like it failed.
+ * It stays disabled until the reloaded artist shows the new value, so a quick
+ * second click cannot send the stale value back.
  */
 export function FullDiscographyToggle({
   artist,
@@ -34,9 +37,11 @@ export function FullDiscographyToggle({
 }: {
   artist: ArtistView
   shape: 'overlay' | 'button'
-  onChanged: () => void
+  /** Reloads the artist; resolves once the new value is shown. */
+  onChanged: () => Promise<void>
 }) {
   const [armed, setArmed] = useState(true)
+  const [saving, setSaving] = useState(false)
   const on = artist.fullDiscography
   const stop = on && armed
   const look = LOOK[shape]
@@ -57,13 +62,17 @@ export function FullDiscographyToggle({
           event.preventDefault()
           event.stopPropagation()
           setArmed(false)
+          setSaving(true)
           void invoke('library:setFullDiscography', {
             artistId: artist.id,
             fullDiscography: !on,
-          }).then(onChanged)
+          })
+            .then(onChanged, notifyError)
+            .finally(() => setSaving(false))
         }}
+        disabled={saving}
         className={cx(
-          'group/toggle inline-flex items-center justify-center rounded-md border transition-colors',
+          'group/toggle inline-flex items-center justify-center rounded-md border transition-colors disabled:opacity-40',
           look.base,
           on ? look.on : look.off,
           stop && look.stop

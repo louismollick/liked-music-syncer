@@ -17,7 +17,11 @@ export function registerIpc(handlers: Handlers): void {
   for (const channel of Object.keys(handlers) as InvokeChannel[]) {
     ipcMain.handle(channel, async (_event, arg: unknown) => {
       const schema = invokeArgSchemas[channel]
-      const parsed = schema ? schema.parse(arg) : arg
+      const result = schema ? schema.safeParse(arg) : null
+      // The renderer shows this message; zod's own is a JSON dump.
+      if (result && !result.success)
+        throw new Error(`Invalid request for ${channel}`)
+      const parsed = result ? result.data : arg
       return (handlers[channel] as Handler<typeof channel>)(parsed as never)
     })
   }

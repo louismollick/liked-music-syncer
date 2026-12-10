@@ -88,7 +88,7 @@ export function ArtistGrid(props: {
   scrollRef: React.RefObject<HTMLDivElement | null>
   gridRef: React.RefObject<HTMLDivElement | null>
   scrollMargin: number
-  onChanged: () => void
+  onChanged: () => Promise<void>
 }) {
   return (
     <VirtualGrid

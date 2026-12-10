@@ -1,6 +1,13 @@
 import { ExternalLink } from 'lucide-react'
+import {
+  useAcknowledge,
+  useCheckNow,
+  useRewrite,
+  useStopManaging,
+} from '../lib/actions'
 import { invoke } from '../lib/api'
 import { useActivity, useAppState } from '../lib/app-state'
+import { notifyError, useAction } from '../lib/notice'
 import { Artwork } from './ui/Artwork'
 import { Button } from './ui/Button'
 import { Drawer } from './ui/Drawer'
@@ -12,6 +19,9 @@ export function NeedsAttentionDrawer() {
   const retryable = items.some(
     (item) => item.kind === 'track' || item.kind === 'source'
   )
+  const retryAll = useAction(() => invoke('activity:retryAll'))
+  const acknowledge = useAcknowledge()
+  const checkNow = useCheckNow()
   return (
     <Drawer
       open={attentionOpen}
@@ -28,7 +38,13 @@ export function NeedsAttentionDrawer() {
             <Button
               size="sm"
               className="no-drag mr-1"
-              onClick={() => void invoke('activity:retryAll')}
+              onClick={async () =>
+                acknowledge(await retryAll.run(), {
+                  queued: 'retry',
+                  none: 'Nothing to retry',
+                  checking: 'Checking sources again',
+                })
+              }
             >
               Retry all
             </Button>
@@ -92,31 +108,19 @@ export function NeedsAttentionDrawer() {
                 </Button>
                 <Button
                   size="sm"
-                  onClick={() => void invoke('activity:retry', item.id)}
+                  onClick={() =>
+                    void invoke('activity:retry', item.id).catch(notifyError)
+                  }
                 >
                   Retry
                 </Button>
               </>
             )}
             {item.kind === 'outside_edit' && (
-              <>
-                <Button
-                  size="sm"
-                  onClick={() => void invoke('activity:rewrite', item.id)}
-                >
-                  Rewrite
-                </Button>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => void invoke('activity:stopManaging', item.id)}
-                >
-                  Stop
-                </Button>
-              </>
+              <OutsideEditActions id={item.id} title={item.title} />
             )}
             {item.kind === 'source' && (
-              <Button size="sm" onClick={() => void invoke('activity:check')}>
+              <Button size="sm" onClick={checkNow}>
                 Retry
               </Button>
             )}
@@ -124,5 +128,31 @@ export function NeedsAttentionDrawer() {
         </div>
       ))}
     </Drawer>
+  )
+}
+
+/** Rewrite and Stop managing for one edited song; mount one per song (key it). */
+export function OutsideEditActions({
+  id,
+  title,
+}: {
+  id: string
+  title: string
+}) {
+  const rewrite = useRewrite()
+  const stopManaging = useStopManaging()
+  return (
+    <>
+      <Button
+        size="sm"
+        pending={rewrite.pending}
+        onClick={() => void rewrite.run(id)}
+      >
+        Rewrite
+      </Button>
+      <Button size="sm" variant="ghost" onClick={() => stopManaging(id, title)}>
+        Stop managing
+      </Button>
+    </>
   )
 }

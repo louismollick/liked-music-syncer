@@ -2,9 +2,11 @@ import { useNavigate } from '@tanstack/react-router'
 import { CornerDownLeft, Search } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { SearchResultsView } from '../../../shared/ipc'
+import { useCheckNow } from '../lib/actions'
 import { invoke } from '../lib/api'
 import { useAppState } from '../lib/app-state'
 import { cx, plural } from '../lib/format'
+import { notify, notifyError } from '../lib/notice'
 import { Artwork } from './ui/Artwork'
 
 interface Entry {
@@ -23,6 +25,7 @@ export function Palette() {
   const [results, setResults] = useState<SearchResultsView | null>(null)
   const [cursor, setCursor] = useState(0)
   const inputRef = useRef<HTMLInputElement>(null)
+  const checkNow = useCheckNow()
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -55,7 +58,7 @@ export function Palette() {
         void invoke('library:search', text).then((next) => {
           // Ignore responses for text the user has already changed.
           if (current) setResults(next)
-        }),
+        }, notifyError),
       120
     )
     return () => {
@@ -71,13 +74,17 @@ export function Palette() {
         key: 'cmd-check',
         group: 'Commands',
         label: 'Check liked songs now',
-        run: () => void invoke('activity:check'),
+        run: checkNow,
       },
       {
         key: 'cmd-catalogs',
         group: 'Commands',
         label: 'Refresh Full Discography catalogs',
-        run: () => void invoke('activity:refreshCatalogs'),
+        run: () =>
+          void invoke('activity:refreshCatalogs').then(
+            () => notify('Checking Full Discography catalogs'),
+            notifyError
+          ),
       },
       {
         key: 'cmd-activity',
@@ -140,7 +147,7 @@ export function Palette() {
       })
     }
     return out
-  }, [results, text, navigate, openSong])
+  }, [results, text, navigate, openSong, checkNow])
 
   useEffect(() => {
     void entries.length
@@ -177,6 +184,7 @@ export function Palette() {
               }
             }}
             placeholder="Search or run a command"
+            maxLength={200}
             className="flex-1 bg-transparent outline-none text-[15px] placeholder:text-zinc-500"
           />
           <span className="text-[11px] text-zinc-500">esc</span>

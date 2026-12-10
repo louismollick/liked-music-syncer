@@ -1,6 +1,6 @@
-import { FolderOpen, LogIn } from 'lucide-react'
+import { Check, FolderOpen, LogIn } from 'lucide-react'
 import { hasSignedInAccount } from '../../../shared/accounts'
-import { invoke } from '../lib/api'
+import { useLibraryFolder, useSignIn } from '../lib/actions'
 import { useAppState } from '../lib/app-state'
 import { Button } from './ui/Button'
 
@@ -12,11 +12,15 @@ export function useSetupNeeded(): boolean {
 }
 
 export function SetupEmptyState() {
-  const { session, spotify, settings, updateSettings } = useAppState()
+  const { session, spotify, settings } = useAppState()
   const youtubeSignedIn = session?.state === 'signed_in'
   const spotifySignedIn = spotify?.state === 'signed_in'
   const signedIn = hasSignedInAccount(session, spotify)
   const hasFolder = Boolean(settings?.libraryFolder)
+  const youtube = useSignIn('session:signIn')
+  const spotifySignIn = useSignIn('spotify:signIn')
+  const folder = useLibraryFolder()
+  const variant = signedIn ? 'default' : 'primary'
   return (
     <div className="h-full flex items-center justify-center">
       <div className="max-w-sm text-center space-y-5 fade-in">
@@ -31,36 +35,54 @@ export function SetupEmptyState() {
           </div>
         </div>
         <div className="flex flex-col gap-2 items-stretch">
-          <Button
-            variant={signedIn ? 'default' : 'primary'}
-            disabled={youtubeSignedIn}
-            onClick={() => void invoke('session:signIn')}
-          >
-            <LogIn className="w-4 h-4" />{' '}
-            {youtubeSignedIn
-              ? 'Signed in to YouTube Music'
-              : 'Sign in to YouTube Music'}
-          </Button>
-          <Button
-            variant={signedIn ? 'default' : 'primary'}
-            disabled={spotifySignedIn}
-            onClick={() => void invoke('spotify:signIn')}
-          >
-            <LogIn className="w-4 h-4" />{' '}
-            {spotifySignedIn ? 'Signed in to Spotify' : 'Sign in to Spotify'}
-          </Button>
+          {youtubeSignedIn ? (
+            <Done>Signed in to YouTube Music</Done>
+          ) : (
+            <Button
+              variant={variant}
+              icon={LogIn}
+              pending={youtube.pending}
+              onClick={youtube.onClick}
+            >
+              {youtube.pending
+                ? 'Waiting for sign-in…'
+                : 'Sign in to YouTube Music'}
+            </Button>
+          )}
+          {spotifySignedIn ? (
+            <Done>Signed in to Spotify</Done>
+          ) : (
+            <Button
+              variant={variant}
+              icon={LogIn}
+              pending={spotifySignIn.pending}
+              onClick={spotifySignIn.onClick}
+            >
+              {spotifySignIn.pending
+                ? 'Waiting for sign-in…'
+                : 'Sign in to Spotify'}
+            </Button>
+          )}
           <Button
             variant={signedIn && !hasFolder ? 'primary' : 'default'}
-            onClick={async () => {
-              const folder = await invoke('settings:chooseFolder')
-              if (folder) await updateSettings({ libraryFolder: folder })
-            }}
+            icon={FolderOpen}
+            pending={folder.pending}
+            onClick={folder.choose}
           >
-            <FolderOpen className="w-4 h-4" />{' '}
             {hasFolder ? settings?.libraryFolder : 'Choose a folder'}
           </Button>
         </div>
       </div>
+    </div>
+  )
+}
+
+/** A finished setup step, in place of its button. */
+function Done({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="h-8 flex items-center justify-center gap-1.5 text-[13px] text-zinc-400">
+      <Check className="w-3.5 h-3.5 text-emerald-400" />
+      {children}
     </div>
   )
 }

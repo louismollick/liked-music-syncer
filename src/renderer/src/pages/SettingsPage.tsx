@@ -1,11 +1,14 @@
 import { ChevronDown, FolderOpen, LogIn, LogOut } from 'lucide-react'
+import { hasGenreSource } from '../../../shared/ipc'
 import { Artwork } from '../components/ui/Artwork'
 import { Button } from '../components/ui/Button'
 import { Menu } from '../components/ui/Chip'
 import { Switch } from '../components/ui/Switch'
 import { TextInput } from '../components/ui/TextInput'
+import { useAcknowledge, useLibraryFolder, useSignIn } from '../lib/actions'
 import { invoke } from '../lib/api'
 import { useAppState } from '../lib/app-state'
+import { useAction } from '../lib/notice'
 
 function Heading({ children }: { children: React.ReactNode }) {
   return (
@@ -37,6 +40,17 @@ function Row({
 
 export function SettingsPage() {
   const { settings, session, spotify, updateSettings } = useAppState()
+  const acknowledge = useAcknowledge()
+  const youtubeSignIn = useSignIn('session:signIn')
+  const spotifySignIn = useSignIn('spotify:signIn')
+  const youtubeSignOut = useAction(() => invoke('session:signOut'))
+  const spotifySignOut = useAction(() => invoke('spotify:signOut'))
+  const switchAccount = useAction((id: string) =>
+    invoke('session:selectAccount', id)
+  )
+  const folder = useLibraryFolder()
+  const recheckLyrics = useAction(() => invoke('settings:recheckLyrics'))
+  const recheckGenres = useAction(() => invoke('settings:recheckGenres'))
   if (!settings || !session) return null
   const account = session.accounts.find(
     (a) => a.id === session.selectedAccountId
@@ -97,30 +111,35 @@ export function SettingsPage() {
                       options: others.map((a) => ({
                         label: a.name,
                         hint: a.handle ?? undefined,
-                        onSelect: () =>
-                          void invoke('session:selectAccount', a.id).catch(
-                            (e) => alert(e.message)
-                          ),
+                        onSelect: () => void switchAccount.run(a.id),
                       })),
                     },
                   ]}
                   trigger={() => (
-                    <Button>
+                    <Button pending={switchAccount.pending}>
                       Switch account <ChevronDown className="w-3.5 h-3.5" />
                     </Button>
                   )}
                 />
               )}
-              <Button onClick={() => void invoke('session:signOut')}>
-                <LogOut className="w-3.5 h-3.5" /> Sign out
+              <Button
+                icon={LogOut}
+                pending={youtubeSignOut.pending}
+                onClick={() => void youtubeSignOut.run()}
+              >
+                Sign out
               </Button>
             </>
           ) : (
             <Button
               variant="primary"
-              onClick={() => void invoke('session:signIn')}
+              icon={LogIn}
+              pending={youtubeSignIn.pending}
+              onClick={youtubeSignIn.onClick}
             >
-              <LogIn className="w-3.5 h-3.5" /> Sign in to YouTube Music
+              {youtubeSignIn.pending
+                ? 'Waiting for sign-in…'
+                : 'Sign in to YouTube Music'}
             </Button>
           )}
         </Row>
@@ -142,16 +161,24 @@ export function SettingsPage() {
                   </div>
                 )}
               </div>
-              <Button onClick={() => void invoke('spotify:signOut')}>
-                <LogOut className="w-3.5 h-3.5" /> Sign out
+              <Button
+                icon={LogOut}
+                pending={spotifySignOut.pending}
+                onClick={() => void spotifySignOut.run()}
+              >
+                Sign out
               </Button>
             </>
           ) : (
             <Button
               variant="primary"
-              onClick={() => void invoke('spotify:signIn')}
+              icon={LogIn}
+              pending={spotifySignIn.pending}
+              onClick={spotifySignIn.onClick}
             >
-              <LogIn className="w-3.5 h-3.5" /> Sign in to Spotify
+              {spotifySignIn.pending
+                ? 'Waiting for sign-in…'
+                : 'Sign in to Spotify'}
             </Button>
           )}
         </Row>
@@ -162,15 +189,15 @@ export function SettingsPage() {
             value={settings.libraryFolder}
             placeholder="Choose a folder"
             mono
-            onCommit={(v) => void updateSettings({ libraryFolder: v })}
+            onCommit={folder.commit}
+            disabled={folder.pending}
           />
           <Button
-            onClick={async () => {
-              const folder = await invoke('settings:chooseFolder')
-              if (folder) await updateSettings({ libraryFolder: folder })
-            }}
+            icon={FolderOpen}
+            pending={folder.pending}
+            onClick={folder.choose}
           >
-            <FolderOpen className="w-3.5 h-3.5" /> Choose…
+            Choose…
           </Button>
         </Row>
 
@@ -221,10 +248,30 @@ export function SettingsPage() {
             placeholder="https://…"
             onCommit={(v) => void updateSettings({ lyricsServerUrl: v })}
           />
-          <Button onClick={() => void invoke('settings:recheckLyrics')}>
+          <Button
+            disabled={!settings.lyricsEnabled}
+            title={settings.lyricsEnabled ? undefined : 'Find lyrics is off'}
+            onClick={async () =>
+              acknowledge(await recheckLyrics.run(), {
+                queued: 'lyrics recheck',
+                none: 'No songs need a lyrics recheck',
+              })
+            }
+          >
             Recheck lyrics
           </Button>
-          <Button onClick={() => void invoke('settings:recheckGenres')}>
+          <Button
+            disabled={!hasGenreSource(settings)}
+            title={
+              hasGenreSource(settings) ? undefined : 'No genre source available'
+            }
+            onClick={async () =>
+              acknowledge(await recheckGenres.run(), {
+                queued: 'genre lookup',
+                none: 'No songs need a genre lookup',
+              })
+            }
+          >
             Look up missing genres
           </Button>
         </Row>

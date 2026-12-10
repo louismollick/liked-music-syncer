@@ -9,8 +9,9 @@ import { Button } from '../components/ui/Button'
 import { AddFilterButton, Chip, Menu } from '../components/ui/Chip'
 import { Drawer } from '../components/ui/Drawer'
 import { invoke, useLibraryData } from '../lib/api'
-import { useAppState } from '../lib/app-state'
+import { useActivity, useAppState } from '../lib/app-state'
 import { plural } from '../lib/format'
+import { notify, notifyError, useAction } from '../lib/notice'
 import { useTabActive, useTabSearch } from '../lib/tabs'
 import { useScrollMargin } from '../lib/use-scroll-margin'
 
@@ -82,8 +83,24 @@ export function SongsPage() {
     `${data?.total}-${search.state}`
   )
   useEffect(() => {
-    if (unmanagedOpen) void invoke('library:unmanaged').then(setUnmanaged)
+    if (unmanagedOpen)
+      void invoke('library:unmanaged').then(setUnmanaged, notifyError)
   }, [unmanagedOpen])
+  const paused = Boolean(useActivity()?.paused)
+  // Files go later, when the queue reaches the deletion; never say "Deleted".
+  const remove = useAction(
+    async (trackIds: string[], where: 'local' | 'remote' | 'both') => {
+      const queued = await invoke('library:delete', { trackIds, where })
+      const skipped = trackIds.length - queued.length
+      notify(
+        queued.length
+          ? `Queued deletion for ${plural(queued.length, 'song')}${
+              skipped ? `, skipped ${skipped}` : ''
+            }${paused ? ' · Paused' : ''}`
+          : 'Nothing to delete'
+      )
+    }
+  )
   const active = useTabActive()
   useEffect(() => {
     if (!active) setUnmanagedOpen(false)
@@ -102,7 +119,10 @@ export function SongsPage() {
         `Delete ${plural(rows.length, 'song')} from ${place}? This removes the files.`
       )
     ) {
-      void invoke('library:delete', { trackIds: rows.map((r) => r.id), where })
+      void remove.run(
+        rows.map((r) => r.id),
+        where
+      )
     }
   }
   const set = (patch: Partial<SongsSearch>) =>
@@ -274,8 +294,14 @@ export function SongsPage() {
                 },
               ]}
               trigger={() => (
-                <Button size="sm" variant="ghost" className="text-zinc-300">
-                  <Trash2 className="w-3.5 h-3.5" /> Delete…
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="text-zinc-300"
+                  icon={Trash2}
+                  pending={remove.pending}
+                >
+                  Delete…
                 </Button>
               )}
             />
