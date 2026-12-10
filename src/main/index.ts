@@ -30,6 +30,7 @@ import { GoogleSession } from './session/google-session'
 import { SpotifySession } from './session/spotify-session'
 import { SettingsStore } from './settings'
 import { runSmokeTest } from './smoke'
+import { relaunchedByUpdate, startUpdater } from './updater'
 
 // Dev and verification runs can point the app at a separate data directory.
 if (process.env.LMS_USER_DATA_DIR) {
@@ -347,7 +348,9 @@ async function main() {
     settings,
     isSignedIn: () => hasSignedInAccount(session.view(), spotifySession.view()),
     createWindow,
+    startHidden: relaunchedByUpdate(),
   })
+  startUpdater(() => reconciler.activity())
 
   let quitting = false
   app.on('before-quit', (event) => {

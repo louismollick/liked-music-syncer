@@ -9,7 +9,7 @@ import process from 'node:process'
  * Downloads the tools bundled into resources/bin, each pinned and checksummed:
  * the bgutil PO token provider (yt-dlp plugin + server) and rclone for the
  * target architecture. yt-dlp is not bundled: the app downloads and updates it
- * at runtime. FFmpeg uses current static macOS builds from OSXExperts and evermeet;
+ * at runtime. FFmpeg uses current static macOS builds from OSXExperts (mirrored) and evermeet;
  * ffmpeg-static still distributes FFmpeg 6.0 on Apple Silicon.
  *
  * Set LMS_TOOLS_ARCH=x64|arm64 to fetch tools for another macOS architecture.
@@ -34,13 +34,15 @@ const RCLONE_SHA256 = {
     'aa2804e08f48250e71009c727124b6341cd0288465804a9a09d14663cabafbaa',
 }
 
-// ARM binary checksum: https://www.osxexperts.net/. Archives are pinned too.
+// The ARM build came from OSXExperts, whose site went offline in December 2026;
+// this repo's tools release mirrors it, and the binary checksum is still theirs.
+// Archives are pinned too.
 const FFMPEG = {
   arm64: {
     version: '9.0',
-    url: 'https://www.osxexperts.net/ffmpeg9arm.zip',
+    url: 'https://github.com/louismollick/liked-music-syncer/releases/download/tools-ffmpeg-9.0-arm64/ffmpeg9arm.zip',
     archiveSha256:
-      'd0c06c5c68ce48af3143b262f7a9118a7c9f67de1e237fcc24ffb14df9c67af9',
+      '5eaa78bd54db98857a61214c43497630dc26803495ec03052a803a89473f20a6',
     binarySha256:
       '591260c945d0eef150e3bf82b0ef988bd36a9cecc18ff05d6679617159f0a95e',
   },

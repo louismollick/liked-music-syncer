@@ -26,6 +26,8 @@ mac:
   target:
     - dmg
     - zip
+  # The zip is what the updater downloads; GitHub would rename spaces in asset names.
+  artifactName: liked-music-${version}-${arch}-mac.${ext}
   hardenedRuntime: true
   entitlementsInherit: build/entitlements.mac.plist
   entitlements: build/entitlements.mac.plist
@@ -33,6 +35,12 @@ mac:
     NSDocumentsFolderUsageDescription: Liked Music saves your songs to the folder you choose.
     NSDownloadsFolderUsageDescription: Liked Music saves your songs to the folder you choose.
     NSMusicFolderUsageDescription: Liked Music saves your songs to the folder you choose.
+# Release builds read updates from GitHub Releases (ADR 0012). CI uploads the
+# files itself; electron-builder only writes latest-mac.yml and app-update.yml.
+publish:
+  provider: github
+  owner: louismollick
+  repo: liked-music-syncer
 dmg:
   artifactName: liked-music-${version}-${arch}.${ext}
 npmRebuild: false
