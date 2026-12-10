@@ -64,10 +64,11 @@ jobs:
             release/latest-mac.yml \
             --target "$GITHUB_SHA" --title "$VERSION" --latest \
             --notes "Built from $GITHUB_SHA."
+      # Only app releases (v*); the tools-* releases hold build inputs.
       - name: Prune old releases
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release list --limit 100 --json tagName,createdAt \
-            --jq "sort_by(.createdAt) | reverse | .[$KEEP_RELEASES:] | .[].tagName" |
+            --jq "map(select(.tagName | startswith(\"v\"))) | sort_by(.createdAt) | reverse | .[$KEEP_RELEASES:] | .[].tagName" |
             while read -r tag; do gh release delete "$tag" --yes --cleanup-tag; done
