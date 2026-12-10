@@ -522,7 +522,9 @@ async function lookUpGenre(
 ): Promise<string | null> {
   const credit = match.artists[0]
   if (!credit?.channelId) return null
-  const id = artistIdFor(credit)
+  // Tracks link to the canonical Artist, which differs for a merged channel.
+  const id =
+    canonicalArtist(deps.db, artistIdFor(credit))?.id ?? artistIdFor(credit)
   const stored = storedArtistGenre(deps.db, id)
   if (stored) return stored
   if (artistNameIsShared(deps.db, credit.name)) return null
@@ -1306,7 +1308,7 @@ async function matchOnce(
   const errors: Record<string, string> = {}
   // A track keeps the genre it has; only an empty one is looked up (ADR 0012).
   // A failed lookup marks the track so the genre step tries again.
-  let genre = (recording ?? track).genre || null
+  let genre = recording?.genre || track.genre || null
   let genreSettled = genre !== null
   if (!genreSettled) {
     try {
@@ -1459,8 +1461,10 @@ async function matchOnce(
           parseMatch(target ?? current)?.catalogVideoId === match.catalogVideoId
             ? ((target ?? current).durationSeconds ?? match.durationSeconds)
             : match.durationSeconds,
-        genre,
-        genreRequested: !genreSettled,
+        // The survivor's genre wins, then the merged track's, then the lookup.
+        genre: (target ?? current).genre || current.genre || genre,
+        genreRequested:
+          !((target ?? current).genre || current.genre) && !genreSettled,
         ...betterLyrics(
           lyricsForRecording(target ?? current, match),
           lyrics.values

@@ -37,9 +37,8 @@ export function itunesGenre(name: string): string | null {
   return ALIASES[lower] ?? GENRES.get(genreKey(lower)) ?? null
 }
 
-/** Artist names compare after NFKC and collapsing whitespace. */
-const nameKey = (name: string) =>
-  name.normalize('NFKC').replace(/\s+/g, ' ').trim()
+/** Artist names compare after NFKC normalization only. */
+const nameKey = (name: string) => name.normalize('NFKC').trim()
 
 const searchSchema = z.object({
   results: z.array(
@@ -52,29 +51,31 @@ const searchSchema = z.object({
 
 /**
  * The genre for an artist from an iTunes artist search. Only results with
- * exactly the artist's name count: same case first, any case when none has it.
+ * exactly the artist's name count: same case when any has it, else any case.
  * iTunes lists many unrelated artists under one name, so when those results
- * disagree on the genre the artist gets none rather than a namesake's.
+ * disagree on the genre the artist gets none rather than a namesake's. A
+ * result without a genre says nothing either way.
  */
 export function itunesArtistGenre(
   payload: unknown,
   name: string
 ): string | null {
-  const withGenre = searchSchema
-    .parse(payload)
-    .results.flatMap(({ artistName, primaryGenreName }) =>
-      primaryGenreName
-        ? [{ name: nameKey(artistName), genre: primaryGenreName }]
-        : []
-    )
+  const results = searchSchema.parse(payload).results
   const key = nameKey(name)
-  const sameCase = withGenre.filter((result) => result.name === key)
+  const sameCase = results.filter(
+    (result) => nameKey(result.artistName) === key
+  )
   const matches = sameCase.length
     ? sameCase
-    : withGenre.filter(
-        (result) => result.name.toLowerCase() === key.toLowerCase()
+    : results.filter(
+        (result) =>
+          nameKey(result.artistName).toLowerCase() === key.toLowerCase()
       )
-  const genres = new Set(matches.map((result) => result.genre))
+  const genres = new Set(
+    matches.flatMap((result) =>
+      result.primaryGenreName ? [result.primaryGenreName] : []
+    )
+  )
   return genres.size === 1 ? itunesGenre([...genres][0]) : null
 }
 

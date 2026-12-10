@@ -650,6 +650,7 @@ export class Reconciler {
     const checking = scope.kind === 'artist'
     if (ids.length === 0) return { songs: 0, ahead: 0, checking }
     invalidateReleaseCache()
+    this.deps.matcher.resetCache?.()
     let songs = 0
     for (let i = 0; i < ids.length; i += 500) {
       songs += this.db
@@ -699,6 +700,10 @@ export class Reconciler {
 
   /** Marks tracks without a genre for one genre lookup; manual only, like lyrics. */
   recheckGenres(): QueuedWork {
+    // Ask again now: forget cached misses and failures from this check.
+    this.deps.matcher.resetCache?.()
+    for (const key of this.deferred)
+      if (key.startsWith('genre:')) this.deferred.delete(key)
     const changed = this.db
       .update(tracks)
       .set({ genreRequested: true })
@@ -1213,6 +1218,14 @@ export class Reconciler {
         try {
           if (step === 'match') {
             const outcome = await runMatch(this.deps, track, run)
+            // A genre lookup that failed while matching waits for the next check.
+            const errors = this.db
+              .select({ value: tracks.enrichmentErrors })
+              .from(tracks)
+              .where(eq(tracks.id, outcome.trackId))
+              .get()?.value
+            if (errors && 'itunes' in JSON.parse(errors))
+              this.deferred.add(`genre:${outcome.trackId}`)
             if (outcome.trackId !== trackId) {
               // Merged into another track; carry on with the survivor, unless
               // another lane is already working it.

@@ -85,6 +85,36 @@ describe('genres', () => {
     expect(storedArtistGenre(h.db, 'channel:artist-1')).toBe('shoegaze')
   })
 
+  it('reuses the stored genre of the canonical Artist for a merged channel', async () => {
+    const h = harness()
+    h.db
+      .insert(artists)
+      .values([
+        { id: 'channel:main', name: 'Test Artist', channelId: 'main' },
+        {
+          id: 'channel:artist-1',
+          name: 'Test Artist',
+          channelId: 'artist-1',
+          aliasOf: 'channel:main',
+        },
+      ])
+      .run()
+    h.catalog.likes = [song('a', 'a', 0), song('b', 'b', 1)]
+    await h.start()
+    const id = (title: string) =>
+      h.rows().find((row) => row.title === title)!.id
+    h.db
+      .update(tracks)
+      .set({ genre: 'shoegaze' })
+      .where(eq(tracks.id, id('a')))
+      .run()
+    h.matcher.genreCalls.length = 0
+    h.reconciler.recheckGenres()
+    await h.idle()
+    expect(h.rows().find((row) => row.id === id('b'))?.genre).toBe('shoegaze')
+    expect(h.matcher.genreCalls).toEqual([])
+  })
+
   it('never replaces a genre the track already has', async () => {
     const h = harness()
     h.catalog.likes = [song('track')]

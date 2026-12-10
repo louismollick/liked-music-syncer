@@ -31,7 +31,7 @@ describe('iTunes genres', () => {
       resultCount: list.length,
       results: list,
     })
-    // Full-width and spacing differences still match; a longer name does not.
+    // Full-width letters still match; a longer name does not.
     expect(
       itunesArtistGenre(
         results(artist('tricot', 'Rock'), artist('tricot fan', 'Pop')),
@@ -53,6 +53,13 @@ describe('iTunes genres', () => {
     expect(itunesArtistGenre(results(artist('TOOL', 'Metal')), 'Tool')).toBe(
       'metal'
     )
+    // A same-case result without a genre still rules out other-case namesakes.
+    expect(
+      itunesArtistGenre(
+        results(artist('Tool'), artist('TOOL', 'Metal')),
+        'Tool'
+      )
+    ).toBeNull()
     // Same-name artists that agree are fine; a result without a genre says nothing.
     expect(
       itunesArtistGenre(
