@@ -237,7 +237,7 @@ export const MIGRATIONS: string[] = [
   UPDATE tracks SET genre_requested = 1
   WHERE match IS NOT NULL AND state NOT IN ('released', 'no_longer_wanted');
   `,
-  // 10: Last.fm now needs a paid account, so iTunes fills empty genres (ADR 0012).
+  // 10: Last.fm now needs a paid account, so iTunes fills empty genres (ADR 0013).
   // Mark every wanted, matched track without a genre for a lookup, and drop the
   // Last.fm failures and API key.
   `

@@ -509,7 +509,7 @@ export function storedArtistGenre(db: Db, artistId: string): string | null {
 }
 
 /**
- * The genre for a match's primary credited artist (ADR 0012): the one the
+ * The genre for a match's primary credited artist (ADR 0013): the one the
  * library already stores for that Artist, else the iTunes artist search; null
  * when neither has one. An Unidentified Artist gets none, and since iTunes
  * identifies artists by name, neither does a name that more than one Artist in
@@ -1306,7 +1306,7 @@ async function matchOnce(
   if (refreshed) return STALE
   run.progress(0.4)
   const errors: Record<string, string> = {}
-  // A track keeps the genre it has; only an empty one is looked up (ADR 0012).
+  // A track keeps the genre it has; only an empty one is looked up (ADR 0013).
   // A failed lookup marks the track so the genre step tries again.
   let genre = recording?.genre || track.genre || null
   let genreSettled = genre !== null
