@@ -52,7 +52,6 @@ it('looks up the genre for the YouTube Music Match of a Spotify-only track', asy
     sourceVideoId: null,
   }
   h.matcher.matches.set('spotify', match)
-  h.settings.lastfmApiKey = 'key'
   h.matcher.genres.set(credit.name, 'Rock')
   await addSpotify(h)
   await runMatch(h.deps, h.rows()[0], run())

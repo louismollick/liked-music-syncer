@@ -38,7 +38,7 @@ export const tracks = sqliteTable(
     lyricsSource: text('lyrics_source'),
     lyricsText: text('lyrics_text'),
     lyricsCheckedAt: text('lyrics_checked_at'),
-    /** A "Look up missing genres" request waiting for its one Last.fm lookup. */
+    /** A "Look up missing genres" request waiting for its one genre lookup. */
     genreRequested: integer('genre_requested', { mode: 'boolean' })
       .notNull()
       .default(false),

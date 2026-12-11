@@ -1,5 +1,4 @@
 import { ChevronDown, FolderOpen, LogIn, LogOut } from 'lucide-react'
-import { hasGenreSource } from '../../../shared/ipc'
 import { Artwork } from '../components/ui/Artwork'
 import { Button } from '../components/ui/Button'
 import { Menu } from '../components/ui/Chip'
@@ -260,11 +259,11 @@ export function SettingsPage() {
           >
             Recheck lyrics
           </Button>
+        </Row>
+
+        <Heading>Genres</Heading>
+        <Row label="Missing genres" help="From Apple Music">
           <Button
-            disabled={!hasGenreSource(settings)}
-            title={
-              hasGenreSource(settings) ? undefined : 'No genre source available'
-            }
             onClick={async () =>
               acknowledge(await recheckGenres.run(), {
                 queued: 'genre lookup',
@@ -274,13 +273,6 @@ export function SettingsPage() {
           >
             Look up missing genres
           </Button>
-        </Row>
-        <Row label="Last.fm API key" help="Source of genres">
-          <TextInput
-            value={settings.lastfmApiKey}
-            mono
-            onCommit={(v) => void updateSettings({ lastfmApiKey: v })}
-          />
         </Row>
       </div>
     </div>

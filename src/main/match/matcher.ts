@@ -1,4 +1,4 @@
-import { createLastfmGenres } from './lastfm'
+import { createItunesGenres } from './itunes'
 import {
   catalogContribution,
   createSpotifyCache,
@@ -9,13 +9,13 @@ import type { Matcher, MatcherDeps } from './types'
 
 export function createMatcher(deps: MatcherDeps): Matcher {
   const spotify = createSpotifyCache()
-  const lastfm = createLastfmGenres(deps.http)
+  const itunes = createItunesGenres(deps.http)
   return {
     resetCache: () => {
       spotify.albums.clear()
       spotify.nativeNames.clear()
       spotify.originalTitles.clear()
-      lastfm.clear()
+      itunes.clear()
     },
     async match(input, signal) {
       if (input.kind === 'spotify')
@@ -38,6 +38,6 @@ export function createMatcher(deps: MatcherDeps): Matcher {
       }
       return catalogContribution(input.release, input.track, lyricsBrowseId)
     },
-    genre: lastfm.lookup,
+    genre: itunes.lookup,
   }
 }

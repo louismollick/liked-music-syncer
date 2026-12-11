@@ -2,7 +2,11 @@ import path from 'node:path'
 import { eq } from 'drizzle-orm'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { artists, files, tracks } from '../../src/main/library/schema'
-import { nextStep, runGenre } from '../../src/main/reconcile/steps'
+import {
+  nextStep,
+  runGenre,
+  storedArtistGenre,
+} from '../../src/main/reconcile/steps'
 import { readTags } from '../../src/main/tags/schema'
 import { Harness, song } from './harness'
 
@@ -10,7 +14,6 @@ const open: Harness[] = []
 function harness() {
   const h = new Harness()
   h.settings.lyricsEnabled = false
-  h.settings.lastfmApiKey = 'key'
   open.push(h)
   return h
 }
@@ -20,35 +23,120 @@ afterEach(async () => {
 
 const run = () => ({ signal: new AbortController().signal, progress: () => {} })
 
-describe('Last.fm genres', () => {
-  it('asks Last.fm for the primary artist when a track is acquired', async () => {
+describe('genres', () => {
+  it('asks iTunes for the primary artist when a track is acquired', async () => {
     const h = harness()
     h.catalog.likes = [song('track')]
-    h.matcher.genres.set('Test Artist', 'j-rock; math rock')
+    h.matcher.genres.set('Test Artist', 'j-rock')
     await h.start()
-    expect(h.rows()[0].genre).toBe('j-rock; math rock')
+    expect(h.rows()[0].genre).toBe('j-rock')
     expect(h.matcher.genreCalls).toEqual(['Test Artist'])
   })
 
-  it('stays off without a key and keeps an existing genre when Last.fm fails', async () => {
+  it('tries again on a later check when the lookup failed while matching', async () => {
     const h = harness()
-    h.settings.lastfmApiKey = ''
+    h.catalog.likes = [song('track')]
+    h.matcher.genres.set('Test Artist', 'rock')
+    h.matcher.genreError = new Error('HTTP 403')
+    await h.start()
+    expect(h.rows()[0]).toMatchObject({ genre: null, genreRequested: true })
+    expect(JSON.parse(h.rows()[0].enrichmentErrors).itunes).toBe('HTTP 403')
+
+    h.matcher.genreError = null
+    await h.check()
+    expect(h.rows()[0]).toMatchObject({ genre: 'rock', genreRequested: false })
+    expect(JSON.parse(h.rows()[0].enrichmentErrors).itunes).toBeUndefined()
+  })
+
+  it("copies the artist's most common stored genre instead of asking iTunes", async () => {
+    const h = harness()
+    h.catalog.likes = [song('a', 'a', 0), song('b', 'b', 1), song('c', 'c', 2)]
+    await h.start()
+    const id = (title: string) =>
+      h.rows().find((row) => row.title === title)!.id
+    h.db
+      .update(tracks)
+      .set({ genre: 'shoegaze' })
+      .where(eq(tracks.id, id('a')))
+      .run()
+    h.db
+      .update(tracks)
+      .set({ genre: 'jazz' })
+      .where(eq(tracks.id, id('b')))
+      .run()
+    h.matcher.genreCalls.length = 0
+    h.matcher.genres.set('Test Artist', 'rock')
+    h.reconciler.recheckGenres()
+    await h.idle()
+    expect(h.rows().find((row) => row.id === id('c'))?.genre).toBe('jazz')
+    expect(h.matcher.genreCalls).toEqual([])
+
+    h.db
+      .update(tracks)
+      .set({ genre: null })
+      .where(eq(tracks.id, id('c')))
+      .run()
+    expect(storedArtistGenre(h.db, 'channel:artist-1')).toBe('jazz')
+    h.db
+      .update(tracks)
+      .set({ genre: 'shoegaze' })
+      .where(eq(tracks.id, id('c')))
+      .run()
+    expect(storedArtistGenre(h.db, 'channel:artist-1')).toBe('shoegaze')
+  })
+
+  it('reuses the stored genre of the canonical Artist for a merged channel', async () => {
+    const h = harness()
+    h.db
+      .insert(artists)
+      .values([
+        { id: 'channel:main', name: 'Test Artist', channelId: 'main' },
+        {
+          id: 'channel:artist-1',
+          name: 'Test Artist',
+          channelId: 'artist-1',
+          aliasOf: 'channel:main',
+        },
+      ])
+      .run()
+    h.catalog.likes = [song('a', 'a', 0), song('b', 'b', 1)]
+    await h.start()
+    const id = (title: string) =>
+      h.rows().find((row) => row.title === title)!.id
+    h.db
+      .update(tracks)
+      .set({ genre: 'shoegaze' })
+      .where(eq(tracks.id, id('a')))
+      .run()
+    h.matcher.genreCalls.length = 0
+    h.reconciler.recheckGenres()
+    await h.idle()
+    expect(h.rows().find((row) => row.id === id('b'))?.genre).toBe('shoegaze')
+    expect(h.matcher.genreCalls).toEqual([])
+  })
+
+  it('never replaces a genre the track already has', async () => {
+    const h = harness()
     h.catalog.likes = [song('track')]
     await h.start()
-    expect(h.matcher.genreCalls).toEqual([])
-    expect(h.rows()[0].genre).toBeNull()
-
-    h.settings.lastfmApiKey = 'key'
-    h.matcher.genreError = new Error('Last.fm error 29')
-    h.db.update(tracks).set({ genre: 'rock' }).run()
+    h.matcher.genreCalls.length = 0
+    h.matcher.genres.set('Test Artist', 'pop')
+    h.db.update(tracks).set({ genre: 'math rock' }).run()
     h.reconciler.refresh({ kind: 'all' })
     await h.idle()
-    expect(h.rows()[0].genre).toBe('rock')
-    expect(JSON.parse(h.rows()[0].enrichmentErrors).lastfm).toContain('29')
+    expect(h.rows()[0].genre).toBe('math rock')
+
+    h.db.update(tracks).set({ genreRequested: true }).run()
+    expect(await runGenre(h.deps, h.rows()[0], run())).toBe(true)
+    expect(h.rows()[0]).toMatchObject({
+      genre: 'math rock',
+      genreRequested: false,
+    })
+    expect(h.matcher.genreCalls).toEqual([])
   })
 })
 
-describe('Last.fm artist identity', () => {
+describe('genre artist identity', () => {
   it('passes the trusted artist ID along with the name', async () => {
     const h = harness()
     h.catalog.likes = [song('track')]
@@ -56,7 +144,6 @@ describe('Last.fm artist identity', () => {
     await h.start()
     expect(genre).toHaveBeenCalledWith(
       { id: 'channel:artist-1', name: 'Test Artist' },
-      'key',
       expect.anything()
     )
   })
@@ -97,7 +184,6 @@ describe('Last.fm artist identity', () => {
 describe('Look up missing genres', () => {
   it('marks only tracks with an empty genre', async () => {
     const h = harness()
-    h.settings.lastfmApiKey = ''
     h.catalog.likes = [song('a', 'a', 0), song('b', 'b', 1), song('c', 'c', 2)]
     await h.start()
     const [a, b, c] = ['a', 'b', 'c'].map(
@@ -115,8 +201,8 @@ describe('Look up missing genres', () => {
     const h = harness()
     h.settings.remoteEnabled = true
     h.catalog.likes = [song('track')]
-    h.settings.lastfmApiKey = ''
     await h.start()
+    h.matcher.genreCalls.length = 0
     const before = h.rows()[0]
     expect(before.genre).toBeNull()
     const uploaded = h.upload(before.id)!
@@ -124,7 +210,6 @@ describe('Look up missing genres', () => {
     // The planner puts the genre step ahead of the rewrite and the upload.
     // A stale file would need a rewrite and a new upload either way.
     h.db.update(files).set({ tagFields: '{}' }).run()
-    h.settings.lastfmApiKey = 'key'
     h.matcher.genres.set('Test Artist', 'indie rock')
     h.reconciler.recheckGenres()
     const marked = h.rows()[0]
@@ -162,33 +247,31 @@ describe('Look up missing genres', () => {
   it('does not mark a clean miss for another try, but retries a failure on the next check', async () => {
     const h = harness()
     h.catalog.likes = [song('track')]
-    h.settings.lastfmApiKey = ''
     await h.start()
-    h.settings.lastfmApiKey = 'key'
+    h.matcher.genreCalls.length = 0
     h.matcher.genreError = new Error('down')
     h.reconciler.recheckGenres()
     await h.idle()
     expect(h.matcher.genreCalls).toHaveLength(1)
     expect(h.rows()[0].genreRequested).toBe(true)
-    expect(JSON.parse(h.rows()[0].enrichmentErrors).lastfm).toBe('down')
+    expect(JSON.parse(h.rows()[0].enrichmentErrors).itunes).toBe('down')
 
     h.matcher.genreError = null
     await h.check()
     expect(h.matcher.genreCalls).toHaveLength(2)
     expect(h.rows()[0]).toMatchObject({ genre: null, genreRequested: false })
-    expect(JSON.parse(h.rows()[0].enrichmentErrors).lastfm).toBeUndefined()
+    expect(JSON.parse(h.rows()[0].enrichmentErrors).itunes).toBeUndefined()
   })
 
   it('waits for the network instead of failing the lookup, then asks once it is back', async () => {
     const h = new Harness({ probeBackoffMs: [30, 30] })
     open.push(h)
     h.settings.lyricsEnabled = false
-    h.settings.lastfmApiKey = ''
     h.catalog.likes = [song('track')]
     await h.start()
-    h.settings.lastfmApiKey = 'key'
+    h.matcher.genreCalls.length = 0
     h.matcher.genres.set('Test Artist', 'indie rock')
-    h.matcher.genreError = new Error('lastfm: fetch failed (ENOTFOUND)')
+    h.matcher.genreError = new Error('itunes: fetch failed (ENOTFOUND)')
     h.reconciler.recheckGenres()
     const end = Date.now() + 10_000
     while (
@@ -204,7 +287,7 @@ describe('Look up missing genres', () => {
       attempts: 0,
       genreRequested: true,
     })
-    expect(JSON.parse(h.rows()[0].enrichmentErrors).lastfm).toBeUndefined()
+    expect(JSON.parse(h.rows()[0].enrichmentErrors).itunes).toBeUndefined()
 
     h.matcher.genreError = null
     await h.idle()
@@ -213,35 +296,6 @@ describe('Look up missing genres', () => {
       genre: 'indie rock',
       genreRequested: false,
     })
-  })
-
-  it('replaces an existing genre after a successful lookup, and clears it on a clean miss', async () => {
-    const h = harness()
-    h.catalog.likes = [song('track')]
-    h.settings.lastfmApiKey = ''
-    await h.start()
-    h.settings.lastfmApiKey = 'key'
-    h.matcher.genres.set('Test Artist', 'pop')
-    h.db.update(tracks).set({ genre: 'jazz', genreRequested: true }).run()
-    await runGenre(h.deps, h.rows()[0], run())
-    expect(h.rows()[0]).toMatchObject({ genre: 'pop', genreRequested: false })
-
-    h.matcher.genres.clear()
-    h.db.update(tracks).set({ genreRequested: true }).run()
-    await runGenre(h.deps, h.rows()[0], run())
-    expect(h.rows()[0]).toMatchObject({ genre: null, genreRequested: false })
-  })
-
-  it('keeps an existing genre when the lookup fails', async () => {
-    const h = harness()
-    h.catalog.likes = [song('track')]
-    h.settings.lastfmApiKey = ''
-    await h.start()
-    h.settings.lastfmApiKey = 'key'
-    h.matcher.genreError = new Error('down')
-    h.db.update(tracks).set({ genre: 'jazz', genreRequested: true }).run()
-    expect(await runGenre(h.deps, h.rows()[0], run())).toBe(false)
-    expect(h.rows()[0]).toMatchObject({ genre: 'jazz', genreRequested: true })
   })
 })
 
