@@ -212,6 +212,18 @@ describe('NetEase lyrics', () => {
     ).toBe('[00:12.000]Hello: world\n[00:05.000]作词 : kept')
   })
 
+  it('strips a "Title - Artist" line heading the credits', () => {
+    expect(
+      stripNeteaseCredits(
+        '[00:00.00]波の始まり-ハイスイノナサ\n[00:00.540]词：照井順政\n[00:01.80]曲：照井順政\n[00:01.625]海の事を考える'
+      )
+    ).toBe('[00:01.625]海の事を考える')
+    // Without credits after it, a first line with a dash is sung.
+    expect(
+      stripNeteaseCredits('[00:01.00]Run - run away\n[00:02.00]Next line')
+    ).toBe('[00:01.00]Run - run away\n[00:02.00]Next line')
+  })
+
   it('keeps a sung line that looks like a credit', () => {
     expect(
       stripNeteaseCredits(

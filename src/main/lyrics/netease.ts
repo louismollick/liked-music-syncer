@@ -99,13 +99,26 @@ function isCredit(line: string): boolean {
   return CREDIT.test(line.replace(/^(?:\[[^\]]*\])+/, '').trim())
 }
 
-/** Drops the credit lines before the first line that is not one. */
+/** Drops the credit lines before the first line that is not one, and a "Title - Artist" line heading them. */
 export function stripNeteaseCredits(lrc: string): string | null {
   const lines = lrc.replace(/\r\n?/g, '\n').split('\n')
-  const first = lines.findIndex((line) => {
-    const body = line.replace(/^(?:\[[^\]]*\])+/, '').trim()
-    return body !== '' && !isCredit(line)
-  })
+  const body = (line: string) => line.replace(/^(?:\[[^\]]*\])+/, '').trim()
+  const lyricAfter = (start: number) =>
+    lines.findIndex(
+      (line, i) => i >= start && body(line) !== '' && !isCredit(line)
+    )
+  let first = lyricAfter(0)
+  if (first < 0) return null
+  // NetEase sometimes opens with "Title - Artist" before the credits.
+  const next = lines.findIndex((line, i) => i > first && body(line) !== '')
+  const isFirstLine = lines.slice(0, first).every((line) => !body(line))
+  if (
+    isFirstLine &&
+    body(lines[first]).includes('-') &&
+    next >= 0 &&
+    isCredit(lines[next])
+  )
+    first = lyricAfter(next)
   if (first < 0) return null
   const text = lines.slice(first).join('\n').trim()
   return NO_LYRICS.test(text) ? null : text
