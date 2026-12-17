@@ -22,10 +22,8 @@ permissions:
 
 jobs:
   retry:
-    if: >-
-      github.event.workflow_run.event == 'push' &&
-      github.event.workflow_run.head_branch == 'master' &&
-      github.event.workflow_run.conclusion != 'success'
+    # Push and manual runs alike: both publish from master.
+    if: github.event.workflow_run.head_branch == 'master' && github.event.workflow_run.conclusion != 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 350
     # One loop at a time: a newer run's retry takes over from this one.
@@ -36,6 +34,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
       RUN_ID: ${{ github.event.workflow_run.id }}
+      CONCLUSION: ${{ github.event.workflow_run.conclusion }}
     steps:
       - run: |
           # Failed jobs of the run's latest attempt, and whether every one failed for want of a machine.
@@ -59,20 +58,29 @@ jobs:
               --json databaseId --jq '.[0].databaseId') || exit 1
             [ "$newest" = "$RUN_ID" ]
           }
+          conclusion=$CONCLUSION
           for try in $(seq 0 12); do
-            [ "$(gh run view "$RUN_ID" --json conclusion --jq .conclusion)" != success ] || exit 0
+            [ "$conclusion" != success ] || exit 0
             only_no_machine || { echo "::notice::Run $RUN_ID failed for another reason; not retrying."; exit 0; }
             [ "$try" -lt 12 ] || { echo "::error::Run $RUN_ID still had no machine after 12 retries."; exit 1; }
             # Last, right before the rerun, so the check is as fresh as it can be.
             is_newest || { echo "::notice::A newer run replaced run $RUN_ID."; exit 0; }
             echo "Retry $((try + 1)): no machine picked up run $RUN_ID."
-            gh run rerun "$RUN_ID" --failed
+            # Release has one job, so a full rerun is the same as rerunning the failed jobs.
+            gh api -X POST "repos/$GH_REPO/actions/runs/$RUN_ID/rerun" --silent
             # A push that landed between the check and the rerun may hold the release queue first,
             # which would put this older run after it. Cancel it; the newer run publishes instead.
             sleep 60
-            is_newest || { gh run cancel "$RUN_ID"; echo "::notice::A newer run replaced run $RUN_ID."; exit 0; }
-            # Waits out API errors too: a run still in progress would look like a real failure above.
-            until [ "$(gh run view "$RUN_ID" --json status --jq .status 2>/dev/null)" = completed ]; do
+            is_newest || {
+              gh api -X POST "repos/$GH_REPO/actions/runs/$RUN_ID/cancel" --silent
+              echo "::notice::A newer run replaced run $RUN_ID."; exit 0
+            }
+            # Asks about the run once a minute, and waits out API errors too: a run still in progress
+            # would look like a real failure above.
+            run=
+            until [[ $run == completed* ]]; do
               sleep 60
+              run=$(gh api "repos/$GH_REPO/actions/runs/$RUN_ID" --jq '"\(.status) \(.conclusion)"' 2>/dev/null) || true
             done
+            conclusion=${run#completed }
           done
