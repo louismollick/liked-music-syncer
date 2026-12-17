@@ -246,8 +246,11 @@ export async function adoptFiles(
     }
     const lrcPath = path.join(root, sidecarPath(entry.relativePath))
     const sidecarInfo = await stat(lrcPath).catch(() => null)
+    // The lyrics follow the `[lang:xx]` line that desiredSidecar writes first.
     const lrcText = sidecarInfo
-      ? (await readFile(lrcPath, 'utf8')).trim()
+      ? (await readFile(lrcPath, 'utf8'))
+          .replace(/^\[lang:[^\]\n]*\]\r?\n/, '')
+          .trim()
       : null
     const lyricsText = lrcText || read.fields.lyrics
     const lyricsStatus = classifyLyrics(lyricsText)
