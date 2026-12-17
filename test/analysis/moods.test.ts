@@ -3,7 +3,7 @@ import {
   ANALYSIS_VERSION,
   analysisTags,
   type MoodScores,
-  moodLabels,
+  moodLabel,
   needsAnalysis,
 } from '../../src/main/analysis/moods'
 
@@ -18,6 +18,16 @@ const POWER_METAL: MoodScores = {
   valence: 3.1,
   arousal: 6.2,
 }
+const MID_TEMPO_ROCK: MoodScores = {
+  relaxed: 0.01,
+  aggressive: 0.87,
+  happy: 0.58,
+  sad: 0.08,
+  party: 0.8,
+  danceable: 0.9,
+  valence: 4.8,
+  arousal: 5.8,
+}
 const DREAM_POP: MoodScores = {
   relaxed: 0.78,
   aggressive: 0.02,
@@ -30,12 +40,10 @@ const DREAM_POP: MoodScores = {
 }
 
 describe('mood labels', () => {
-  it('labels a loud, fast song energetic and aggressive', () => {
-    expect(moodLabels(POWER_METAL)).toEqual(['energetic', 'aggressive'])
-  })
-
-  it('labels a slow, soft song chill and sad', () => {
-    expect(moodLabels(DREAM_POP)).toEqual(['chill', 'sad'])
+  it('gives each song at most one mood', () => {
+    expect(moodLabel(POWER_METAL)).toBe('energetic')
+    expect(moodLabel(DREAM_POP)).toBe('chill')
+    expect(moodLabel(MID_TEMPO_ROCK)).toBeNull()
   })
 
   it('derives tag values from the stored analysis', () => {
@@ -47,7 +55,7 @@ describe('mood labels', () => {
     })
     expect(analysisTags(raw, 'video')).toEqual({
       bpm: 178,
-      mood: 'energetic; aggressive',
+      mood: 'energetic',
     })
     // Another recording's scores never reach the new audio's tags.
     expect(analysisTags(raw, 'other')).toEqual({ bpm: null, mood: null })

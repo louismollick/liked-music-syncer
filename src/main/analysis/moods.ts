@@ -39,33 +39,20 @@ export interface AudioAnalysis {
   error?: string
 }
 
-/** Mood labels in the order they are written. Kashi-Koi and other players read them from the MOOD tag. */
-export const MOOD_LABELS = [
-  'energetic',
-  'chill',
-  'happy',
-  'sad',
-  'aggressive',
-  'danceable',
-] as const
-export type MoodLabel = (typeof MOOD_LABELS)[number]
+/** The mood written to the MOOD tag. Kashi-Koi and other players read it from there. */
+export type MoodLabel = 'energetic' | 'chill'
 
 /**
- * Turns scores into the labels written to the MOOD tag. Thresholds were set on
- * 146 random songs of a rock-heavy library so each label covers 14 to 28% of
- * it; the models score most rock high on aggressive, party and danceable, so
- * those thresholds sit near the top of the range.
+ * A song's one mood, or null for the middle ground. Only the energy reading
+ * held up in a spot check of a rock-heavy library: loud bands (Kishida Kyodan)
+ * read energetic, soft ones (Lily Chou-Chou, toe, showmore) relaxed. Happy
+ * fired on most loud songs and sad on most calm ones, so neither is a label.
+ * On 180 random songs this gives 34% energetic and 13% chill.
  */
-export function moodLabels(scores: MoodScores): MoodLabel[] {
-  const rules: Record<MoodLabel, boolean> = {
-    energetic: scores.arousal >= 6.2 && scores.relaxed < 0.2,
-    chill: scores.relaxed >= 0.35 && scores.aggressive < 0.5,
-    happy: scores.happy >= 0.8 && scores.valence >= 5.2,
-    sad: scores.sad >= 0.4,
-    aggressive: scores.aggressive >= 0.9,
-    danceable: scores.danceable >= 0.95 && scores.party >= 0.85,
-  }
-  return MOOD_LABELS.filter((label) => rules[label])
+export function moodLabel(scores: MoodScores): MoodLabel | null {
+  if (scores.arousal >= 6.2 && scores.relaxed < 0.2) return 'energetic'
+  if (scores.relaxed >= 0.5) return 'chill'
+  return null
 }
 
 export function parseAnalysis(raw: string | null): AudioAnalysis | null {
@@ -100,9 +87,8 @@ export function analysisTags(
 } {
   const stored = parseAnalysis(raw)
   const analysis = stored?.audio === audio ? stored : null
-  const labels = analysis?.scores ? moodLabels(analysis.scores) : []
   return {
     bpm: analysis?.bpm ?? null,
-    mood: labels.length ? labels.join('; ') : null,
+    mood: analysis?.scores ? moodLabel(analysis.scores) : null,
   }
 }

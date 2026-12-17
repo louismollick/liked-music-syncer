@@ -2,9 +2,9 @@
 
 Kashi-Koi wants mixes like Energetic and Chill. The library had no BPM or mood tags, and genres are per artist: a quarter of it is "j-rock", which holds both ballads and the loudest songs. Only the audio says how a song feels.
 
-The app measures each track once, after its download and before its first upload, and writes two standard tags Navidrome already reads: BPM in `tmpo` and mood labels in the `MOOD` freeform atom (`energetic; chill`).
+The app measures each track once, after its download and before its first upload, and writes two standard tags Navidrome already reads: BPM in `tmpo` and one mood in the `MOOD` freeform atom (`energetic` or `chill`).
 
-- Essentia's musicnn models (MSD) as ONNX: one embedding model, then small heads for relaxed, aggressive, happy, sad, party, danceability and valence/arousal. Labels come from thresholds on their scores (`analysis/moods.ts`).
+- Essentia's musicnn models (MSD) as ONNX: one embedding model, then small heads for relaxed, aggressive, happy, sad, party, danceability and valence/arousal. The mood comes from thresholds on their scores (`analysis/moods.ts`). A spot check on known artists found only energy reliable: happy fired on most loud songs and sad on most calm ones, so the only labels are energetic and chill, and a song gets at most one. Darker moods like shoegaze are left to genre.
 - Essentia.js computes the mel input and the tempo (RhythmExtractor2013). ONNX Runtime Web runs the models. Both are WASM: no native module to sign or rebuild for Electron, and the same code runs in tests on Linux.
 - A 90 second excerpt from the middle of the song. The models were trained on 30 second previews; on four sample songs the excerpt scored within 0.15 of the whole song (most within 0.05), at a third of the work.
 - A worker thread, one song at a time in the acquire lane, since WASM blocks for seconds.

@@ -42,7 +42,7 @@ import type { Settings } from '../../src/shared/ipc'
 import { makeM4a, TINY_JPEG } from '../helpers/audio'
 
 export const NEUTRAL_SCORES: MoodScores = {
-  relaxed: 0.5,
+  relaxed: 0.3,
   aggressive: 0.5,
   happy: 0.5,
   sad: 0.2,

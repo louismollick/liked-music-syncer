@@ -117,7 +117,7 @@ The saved decision behind a Desired Track: which source track, Release, and lyri
 _Avoid_: Resolution, candidate, lookup result
 
 **Audio Analysis**:
-The tempo (BPM) and mood labels (energetic, chill, happy, sad, aggressive, danceable) the app measures once from a 90 second excerpt of a track's audio, on the Mac, and writes into the standard BPM and MOOD tags. Players such as Navidrome read those tags, so music apps can build mixes from them. New audio or a new analyzer means a new analysis; changing which scores earn which label only retags.
+The tempo (BPM) and mood (energetic, chill, or neither) the app measures once from a 90 second excerpt of a track's audio, on the Mac, and writes into the standard BPM and MOOD tags. Players such as Navidrome read those tags, so music apps can build mixes from them. New audio or a new analyzer means a new analysis; changing which scores earn which label only retags.
 _Avoid_: Audio features, tagging, classification
 
 **Refresh**:

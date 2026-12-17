@@ -46,7 +46,7 @@ describe('audio analysis step', () => {
     for (const root of [h.library, h.remote]) {
       expect(readTags(path.join(root, relative)).fields).toMatchObject({
         bpm: 168,
-        mood: 'energetic; aggressive',
+        mood: 'energetic',
       })
     }
     await h.check()
