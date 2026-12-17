@@ -4,6 +4,7 @@ import path from 'node:path'
 import { eq } from 'drizzle-orm'
 import ffmpegPath from 'ffmpeg-static'
 import type { AudioDownloader } from '../../src/main/acquire/audio'
+import type { AudioFeatures, MoodScores } from '../../src/main/analysis/moods'
 import { createArtistPages } from '../../src/main/artist-pages'
 import {
   type CatalogAlbumSearchResult,
@@ -39,6 +40,17 @@ import {
 import { createRclone } from '../../src/main/remote/rclone'
 import type { Settings } from '../../src/shared/ipc'
 import { makeM4a, TINY_JPEG } from '../helpers/audio'
+
+export const NEUTRAL_SCORES: MoodScores = {
+  relaxed: 0.3,
+  aggressive: 0.5,
+  happy: 0.5,
+  sad: 0.2,
+  party: 0.5,
+  danceable: 0.5,
+  valence: 5,
+  arousal: 5,
+}
 
 export const credit = { name: 'Test Artist', channelId: 'artist-1' }
 export function song(
@@ -261,6 +273,10 @@ export class Harness {
   generation = 0
   time = new Date('2026-09-26T12:00:00.000Z')
   lyricsText: string | null = null
+  /** What the fake analyzer reports: no beat and scores that earn no mood label. */
+  features: AudioFeatures = { bpm: null, scores: NEUTRAL_SCORES }
+  analysisError: Error | null = null
+  analyzed: string[] = []
   settings: Settings = {
     libraryFolder: this.library,
     remoteEnabled: true,
@@ -313,6 +329,14 @@ export class Harness {
       matcher: this.matcher,
       downloader,
       lyrics,
+      analyzer: {
+        analyze: async (file) => {
+          this.analyzed.push(path.basename(file))
+          if (this.analysisError) throw this.analysisError
+          return this.features
+        },
+        dispose: () => {},
+      },
       http,
       rclone: createRclone(process.env.RCLONE_BINARY ?? 'rclone'),
       tools: {
@@ -321,6 +345,7 @@ export class Harness {
         nodeRuntime: process.execPath,
         ffmpeg: ffmpegPath as string,
         rclone: process.env.RCLONE_BINARY ?? 'rclone',
+        models: this.userData,
       },
       settings: () => this.settings,
       now: () => this.time,

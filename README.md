@@ -6,8 +6,9 @@ server with rclone. Playback belongs to other apps (Navidrome, Plex, Apple
 Music); this app builds the library.
 
 - Sign in to YouTube Music inside the app, choose a folder, and new likes
-  download, get tagged (genre, synced lyrics, square cover art), and
-  appear in Activity with live progress.
+  download, get tagged (genre, synced lyrics, square cover art, and tempo
+  and mood measured from the audio), and appear in Activity with live
+  progress.
 - Star an artist to download their whole Official Main Catalog.
 - Turn on the remote to upload new and changed songs to any rclone remote. The
   app verifies every upload; nothing needs to be installed on the server.

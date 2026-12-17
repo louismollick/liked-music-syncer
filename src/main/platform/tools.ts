@@ -11,6 +11,8 @@ export interface ToolPaths {
   nodeRuntime: string
   ffmpeg: string
   rclone: string
+  /** Directory holding the bundled resources/models (Audio Analysis). */
+  models: string
 }
 
 export interface ResolveToolOptions {
@@ -43,5 +45,8 @@ export function resolveToolPaths(options: ResolveToolOptions): ToolPaths {
     nodeRuntime: options.execPath,
     ffmpeg,
     rclone: existsSync(bundledRclone) ? bundledRclone : `rclone${exe}`,
+    models: options.isPackaged
+      ? path.join(options.resourcesPath, 'models')
+      : path.join(options.appPath, 'resources', 'models'),
   }
 }

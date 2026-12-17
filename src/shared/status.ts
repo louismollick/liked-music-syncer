@@ -6,6 +6,7 @@ export const STAGE_WEIGHTS: Record<ActivityStage, [number, number]> = {
   matching: [0, 0.15],
   lyrics: [0.15, 0.7],
   genres: [0.15, 0.7],
+  analyzing: [0.15, 0.7],
   downloading: [0.15, 0.7],
   uploading: [0.85, 0.15],
 }
@@ -14,6 +15,7 @@ export const STAGE_LABEL: Record<ActivityStage, string> = {
   matching: 'Matching',
   lyrics: 'Finding lyrics',
   genres: 'Finding genres',
+  analyzing: 'Analyzing audio',
   downloading: 'Downloading',
   uploading: 'Uploading',
 }

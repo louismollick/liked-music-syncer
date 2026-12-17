@@ -43,6 +43,8 @@ export const tracks = sqliteTable(
       .notNull()
       .default(false),
     spotifyTrackId: text('spotify_track_id'),
+    /** AudioAnalysis JSON (analysis/moods.ts): tempo and mood scores of the current audio. */
+    audioAnalysis: text('audio_analysis'),
     enrichmentErrors: text('enrichment_errors').notNull().default('{}'),
     coverUrl: text('cover_url'),
     coverPath: text('cover_path'),

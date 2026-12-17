@@ -55,6 +55,10 @@ export interface TagFields {
   date: string | null
   genre: string | null
   language: string | null
+  /** Tempo from Audio Analysis, written to the standard `tmpo` atom. */
+  bpm: number | null
+  /** Mood labels from Audio Analysis joined with "; ", written to the MOOD freeform atom. */
+  mood: string | null
   /** Embedded lyrics text (synced LRC text or plain), trimmed. */
   lyrics: string | null
   /** SHA-256 of the embedded cover image bytes, or null when there is none. */
@@ -99,6 +103,8 @@ const LMS_KEYS: Record<
 const LMS_CREDITS_KEY = 'LMS_ARTIST_CREDITS'
 const LMS_RELEASE_CREDITS_KEY = 'LMS_RELEASE_ARTIST_CREDITS'
 const LMS_MATCH_CONFIRMED_KEY = 'LMS_MATCH_CONFIRMED'
+/** Navidrome reads `----:com.apple.iTunes:MOOD` as the song's moods. */
+const MOOD_KEY = 'MOOD'
 /** Freeform atoms the app used to write; removed on rewrite. */
 const RETIRED_KEYS = [
   'LMS_SOUNDCLOUD_TRACK_ID',
@@ -175,6 +181,7 @@ export function readTags(path: string): ReadResult {
     const lms = emptyLmsFields()
     let date: string | null = null
     let language: string | null = null
+    let mood: string | null = null
     if (apple) {
       const version = freeform(apple, LMS_KEYS.schemaVersion)
       lms.schemaVersion =
@@ -194,6 +201,13 @@ export function readTags(path: string): ReadResult {
       lms.matchConfirmed = freeform(apple, LMS_MATCH_CONFIRMED_KEY) === '1'
       date = blank(apple.getFirstQuickTimeString(Mpeg4BoxType.DAY))
       language = freeform(apple, 'LANGUAGE')
+      mood = blank(
+        apple
+          .getItunesStrings(ITUNES, MOOD_KEY)
+          .map((value) => value.trim())
+          .filter(Boolean)
+          .join('; ')
+      )
     }
     if (!lms.resolvedVideoId) lms.resolvedVideoId = lms.sourceVideoId
     const props = file.properties
@@ -218,6 +232,8 @@ export function readTags(path: string): ReadResult {
         date,
         genre: blank(tag.genres.join('; ')),
         language,
+        bpm: positive(tag.beatsPerMinute),
+        mood,
         lyrics: apple
           ? quickTimeText(apple, Mpeg4BoxType.LYR)
           : blank(tag.lyrics),
@@ -267,6 +283,8 @@ export function writeTags(
     if (fields.date) apple.setQuickTimeString(Mpeg4BoxType.DAY, fields.date)
     else apple.setQuickTimeStrings(Mpeg4BoxType.DAY, [])
     setFreeform(apple, 'LANGUAGE', fields.language)
+    tag.beatsPerMinute = fields.bpm ?? 0
+    setFreeform(apple, MOOD_KEY, fields.mood)
     for (const key of RETIRED_KEYS) apple.setItunesStrings(ITUNES, key)
 
     const lms = fields.lms

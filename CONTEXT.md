@@ -116,6 +116,10 @@ _Avoid_: Sync Job, run, queue, run history
 The saved decision behind a Desired Track: which source track, Release, and lyrics the app chose. Audio and tags always come from a YouTube Music Release Track, even for a Spotify like; the Spotify track only guides the search. The app writes tags from the Match and only looks it up again on Refresh. A Full Discography catalog names its exact Release Track, so a track a catalog wants is always looked up from that catalog, even when it is also liked. Otherwise a YouTube Music like, which names a specific video, decides the Match before a Spotify like.
 _Avoid_: Resolution, candidate, lookup result
 
+**Audio Analysis**:
+The tempo (BPM) and mood (energetic, chill, or neither) the app measures once from a 90 second excerpt of a track's audio, on the Mac, and writes into the standard BPM and MOOD tags. Players such as Navidrome read those tags, so music apps can build mixes from them. New audio or a new analyzer means a new analysis; changing which scores earn which label only retags.
+_Avoid_: Audio features, tagging, classification
+
 **Refresh**:
 A user request to look up the Match again for one song, album, artist, or the whole Library. Nothing refreshes a Match automatically.
 _Avoid_: Reprocess, resync, rerun
