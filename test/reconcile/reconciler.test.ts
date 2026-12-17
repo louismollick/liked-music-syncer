@@ -64,7 +64,7 @@ describe('reconciler', () => {
     })
     expect(readTags(local).cover).not.toBeNull()
     expect(readFileSync(local.replace(/\.m4a$/, '.lrc'), 'utf8')).toBe(
-      `${h.lyricsText}\n`
+      `[lang:en]\n${h.lyricsText}\n`
     )
     expect(h.upload(track.id)?.verifiedAt).toBeTruthy()
     expect(existsSync(path.join(h.remote, file.relativePath))).toBe(true)

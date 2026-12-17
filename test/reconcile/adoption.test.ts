@@ -76,9 +76,10 @@ function sources(h: Harness, options: { likes?: boolean } = {}) {
 }
 
 /** Runs the real pipeline so the library holds files this app wrote. */
-async function built(options: { remote?: boolean } = {}) {
+async function built(options: { remote?: boolean; lyrics?: string } = {}) {
   const h = harness()
   h.settings.remoteEnabled = options.remote ?? false
+  h.lyricsText = options.lyrics ?? null
   sources(h)
   await h.start()
   await h.stop()
@@ -188,6 +189,26 @@ describe('restoring the Library from files this app wrote', () => {
     expect(hashes(h)).toEqual(before)
     expect(h.rows()).toHaveLength(3)
     expect(h.rows().every((row) => row.state === 'done')).toBe(true)
+  })
+
+  it('reads synced lyrics back without the sidecar language header', async () => {
+    const source = await built({ lyrics: '[00:01.00]Hello' })
+    const h = rebuiltFrom(source)
+    await adopt(h)
+    expect(h.rows().map((row) => row.lyricsText)).toEqual(
+      Array(3).fill('[00:01.00]Hello')
+    )
+    const before = hashes(h)
+    sources(h)
+    await h.start()
+    await h.stop()
+    expect(hashes(h)).toEqual(before)
+    for (const row of h.rows()) {
+      const sidecar = h.file(row.id)!.relativePath.replace(/\.m4a$/, '.lrc')
+      expect(readFileSync(path.join(h.library, sidecar), 'utf8')).toBe(
+        '[lang:en]\n[00:01.00]Hello\n'
+      )
+    }
   })
 
   it('gives restored files to catalog tracks created before adoption', async () => {

@@ -381,7 +381,7 @@ describe('lyrics-only work', () => {
         h.lyricsText
       )
       expect(readFileSync(path.join(root, sidecar), 'utf8')).toBe(
-        `${h.lyricsText}\n`
+        `[lang:en]\n${h.lyricsText}\n`
       )
     }
   })
