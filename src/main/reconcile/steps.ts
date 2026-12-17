@@ -627,7 +627,7 @@ export async function runAnalyze(
     )
     analysis = { ...base, ...features }
   } catch (error) {
-    // A crashed worker or a missing drive is retried like any failed step.
+    // A crashed worker or a broken install is retried like any failed step.
     if (!(error instanceof AnalysisFailed)) throw error
     analysis = {
       ...base,

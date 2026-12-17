@@ -98,8 +98,11 @@ async function decode(
       '-',
     ],
     { encoding: 'buffer', maxBuffer: 64 * 1024 * 1024 }
-  ).catch((error: Error) => {
-    throw new UnreadableFile(error.message)
+  ).catch((error: Error & { code?: unknown }) => {
+    // Only FFmpeg exiting with an error blames the file; a missing binary does not.
+    throw typeof error.code === 'number'
+      ? new UnreadableFile(error.message)
+      : error
   })
   // Copy into an aligned buffer; Node's Buffer may start at any byte offset.
   return new Float32Array(new Uint8Array(stdout).buffer)
