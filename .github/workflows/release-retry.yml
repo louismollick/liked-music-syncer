@@ -1,0 +1,87 @@
+name: Release retry
+
+# GitHub has been short on hosted arm64 Macs since November 2026 (actions/runner-images#15291).
+# A job that gets no machine waits 15 minutes, then is cancelled with "The job was not acquired
+# by Runner of type hosted" and no steps run. This reruns a master Release run that failed only
+# that way, until it gets a machine or a newer run replaces it.
+#
+# A rerun keeps the run's number, so it ships the same version (1.0.<run_number>), and since no
+# steps ran, that version was never tagged or published.
+#
+# One job loops instead of rerunning once per failure: runs started with GITHUB_TOKEN don't
+# trigger workflow_run again, so a rerun's failure would never come back here.
+
+on:
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+
+permissions:
+  actions: write
+  checks: read
+
+jobs:
+  retry:
+    # Push and manual runs alike: both publish from master.
+    if: github.event.workflow_run.head_branch == 'master' && github.event.workflow_run.conclusion != 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    # One loop at a time: a newer run's retry takes over from this one.
+    concurrency:
+      group: release-retry
+      cancel-in-progress: true
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN_ID: ${{ github.event.workflow_run.id }}
+      CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+    steps:
+      - run: |
+          # Failed jobs of the run's latest attempt, and whether every one failed for want of a machine.
+          # An API error fails this job (exit 1) rather than passing for "another reason".
+          only_no_machine() {
+            local jobs messages
+            jobs=$(gh api "repos/$GH_REPO/actions/runs/$RUN_ID/jobs" \
+              --jq '.jobs[] | select(.conclusion == "failure" or .conclusion == "cancelled") | .id') || exit 1
+            [ -n "$jobs" ] || return 1
+            for job in $jobs; do
+              messages=$(gh api "repos/$GH_REPO/check-runs/$job/annotations" --jq '.[].message') || exit 1
+              grep -q 'not acquired by Runner' <<<"$messages" || return 1
+            done
+          }
+          # Every master run publishes everything merged so far, with --latest. Only the newest one
+          # may be rerun: an older one would publish after it and become the latest release.
+          # Any event counts, since a manual run on master publishes too. An API error exits 1.
+          is_newest() {
+            local newest
+            newest=$(gh run list --workflow release.yml --branch master --limit 1 \
+              --json databaseId --jq '.[0].databaseId') || exit 1
+            [ "$newest" = "$RUN_ID" ]
+          }
+          conclusion=$CONCLUSION
+          for try in $(seq 0 12); do
+            [ "$conclusion" != success ] || exit 0
+            only_no_machine || { echo "::notice::Run $RUN_ID failed for another reason; not retrying."; exit 0; }
+            [ "$try" -lt 12 ] || { echo "::error::Run $RUN_ID still had no machine after 12 retries."; exit 1; }
+            # Last, right before the rerun, so the check is as fresh as it can be.
+            is_newest || { echo "::notice::A newer run replaced run $RUN_ID."; exit 0; }
+            echo "Retry $((try + 1)): no machine picked up run $RUN_ID."
+            # Release has one job, so a full rerun is the same as rerunning the failed jobs.
+            gh api -X POST "repos/$GH_REPO/actions/runs/$RUN_ID/rerun" --silent
+            # A push that landed between the check and the rerun may hold the release queue first,
+            # which would put this older run after it. Cancel it; the newer run publishes instead.
+            sleep 60
+            is_newest || {
+              gh api -X POST "repos/$GH_REPO/actions/runs/$RUN_ID/cancel" --silent
+              echo "::notice::A newer run replaced run $RUN_ID."; exit 0
+            }
+            # Asks about the run once a minute, and waits out API errors too: a run still in progress
+            # would look like a real failure above. Sleeps after each read, so the next pass's job
+            # check also comes a minute after the last one.
+            run=
+            until [[ $run == completed* ]]; do
+              run=$(gh api "repos/$GH_REPO/actions/runs/$RUN_ID" --jq '"\(.status) \(.conclusion)"' 2>/dev/null) || true
+              sleep 60
+            done
+            conclusion=${run#completed }
+          done
