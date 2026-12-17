@@ -76,11 +76,12 @@ jobs:
               echo "::notice::A newer run replaced run $RUN_ID."; exit 0
             }
             # Asks about the run once a minute, and waits out API errors too: a run still in progress
-            # would look like a real failure above.
+            # would look like a real failure above. Sleeps after each read, so the next pass's job
+            # check also comes a minute after the last one.
             run=
             until [[ $run == completed* ]]; do
-              sleep 60
               run=$(gh api "repos/$GH_REPO/actions/runs/$RUN_ID" --jq '"\(.status) \(.conclusion)"' 2>/dev/null) || true
+              sleep 60
             done
             conclusion=${run#completed }
           done
