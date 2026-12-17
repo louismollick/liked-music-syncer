@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { eq } from 'drizzle-orm'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { ANALYSIS_VERSION } from '../../src/main/analysis/moods'
 import { stageForStep } from '../../src/main/domain'
 import { artists, files, tracks } from '../../src/main/library/schema'
 import { createLyricsFinder } from '../../src/main/lyrics/finder'
@@ -57,6 +58,13 @@ async function seed(h: Harness, id: string, status = 'none') {
       lyricsText: status === 'none' ? null : 'Stored lyrics',
       lyricsSource: status === 'none' ? null : 'spotify',
       spotifyTrackId: 'saved',
+      // Already analyzed, so lyrics work leads straight to a retag.
+      audioAnalysis: JSON.stringify({
+        version: ANALYSIS_VERSION,
+        audio: match.catalogVideoId,
+        bpm: null,
+        scores: null,
+      }),
       createdAt: h.time.toISOString(),
       updatedAt: h.time.toISOString(),
     })

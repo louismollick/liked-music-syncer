@@ -248,4 +248,9 @@ export const MIGRATIONS: string[] = [
   WHERE json_extract(enrichment_errors, '$.lastfm') IS NOT NULL;
   DELETE FROM settings WHERE key = 'lastfmApiKey';
   `,
+  // 11: tempo and mood measured from each track's audio (src/main/analysis).
+  // Every track starts without one, so the analyze step listens to the library.
+  `
+  ALTER TABLE tracks ADD COLUMN audio_analysis TEXT;
+  `,
 ]

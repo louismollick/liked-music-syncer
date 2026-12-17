@@ -14,6 +14,7 @@ function provider(script: string) {
     userData: dir,
     resourcesBin: dir,
     nodeRuntime: process.execPath,
+    models: dir,
     ffmpeg: 'unused',
     rclone: 'unused',
   })

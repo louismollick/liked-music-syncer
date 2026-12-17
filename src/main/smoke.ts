@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { createPotProvider } from './acquire/pot-provider'
+import type { AudioAnalyzer } from './analysis/analyzer'
 import { openDatabase } from './library/db'
 import { runChecked } from './platform/process'
 import type { ToolPaths } from './platform/tools'
@@ -13,6 +14,7 @@ import { emptyLmsFields, readTags, writeTags } from './tags/schema'
  */
 export async function runSmokeTest(
   tools: ToolPaths,
+  analyzer: AudioAnalyzer,
   checkRenderer: () => Promise<void>
 ): Promise<number> {
   const dir = mkdtempSync(path.join(tmpdir(), 'lms-smoke-'))
@@ -53,6 +55,8 @@ export async function runSmokeTest(
         date: '2026-09',
         genre: null,
         language: null,
+        bpm: 120,
+        mood: 'energetic; happy',
         lyrics: null,
         coverSha256: null,
         lms: { ...emptyLmsFields(), sourceVideoId: 'smoke' },
@@ -62,11 +66,37 @@ export async function runSmokeTest(
     const read = readTags(audio)
     if (
       read.fields.date !== '2026-09' ||
-      read.fields.lms.sourceVideoId !== 'smoke'
+      read.fields.lms.sourceVideoId !== 'smoke' ||
+      read.fields.bpm !== 120 ||
+      read.fields.mood !== 'energetic; happy'
     ) {
       throw new Error('tag round-trip mismatch')
     }
     console.log('[smoke] tags ok')
+
+    // Worker thread, both WASM runtimes and the bundled models, on 8 s of a 440 Hz tone.
+    const long = path.join(dir, 'long.m4a')
+    await runChecked(tools.ffmpeg, [
+      '-hide_banner',
+      '-loglevel',
+      'error',
+      '-f',
+      'lavfi',
+      '-i',
+      'sine=frequency=440:duration=8',
+      '-c:a',
+      'aac',
+      '-y',
+      long,
+    ])
+    try {
+      const features = await analyzer.analyze(long, 8)
+      if (!Number.isFinite(features.scores.relaxed))
+        throw new Error('audio analysis returned no scores')
+    } finally {
+      analyzer.dispose()
+    }
+    console.log('[smoke] audio analysis ok')
 
     await runChecked(tools.rclone, ['version'])
     console.log('[smoke] rclone ok')

@@ -5,6 +5,8 @@ import { hasSignedInAccount } from '../shared/accounts'
 import { createAudioDownloader } from './acquire/audio'
 import { createPotProvider } from './acquire/pot-provider'
 import { createYtDlpBinary } from './acquire/ytdlp-binary'
+import { createAudioAnalyzer } from './analysis/analyzer'
+import analysisWorker from './analysis/worker?modulePath'
 import { createArtistImages } from './artist-images'
 import { createArtistPages } from './artist-pages'
 import { type Background, startBackground } from './background'
@@ -92,9 +94,14 @@ async function main() {
     appPath: app.getAppPath(),
     execPath: process.execPath,
   })
+  const analyzer = createAudioAnalyzer({
+    ffmpeg: tools.ffmpeg,
+    modelsDir: tools.models,
+    workerPath: analysisWorker,
+  })
 
   if (isSmokeTest) {
-    const code = await runSmokeTest(tools, async () => {
+    const code = await runSmokeTest(tools, analyzer, async () => {
       // The packaged renderer must load with its preload bridge.
       const probe = new BrowserWindow({
         show: false,
@@ -200,6 +207,7 @@ async function main() {
     matcher,
     lyrics,
     downloader,
+    analyzer,
     rclone,
     http,
     settings: () => settings.get(),
@@ -359,6 +367,7 @@ async function main() {
         reconciler.stop().catch(() => undefined),
       ])
       pot.dispose()
+      analyzer.dispose()
       killAllChildren()
       db.$client.close()
       app.exit(0)

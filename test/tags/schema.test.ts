@@ -25,6 +25,8 @@ function sampleFields(overrides: Partial<TagFields> = {}): TagFields {
     date: '2020-05',
     genre: 'Math Rock; J-Rock',
     language: 'ja',
+    bpm: 172,
+    mood: 'energetic; aggressive',
     lyrics: '[00:01.16]line one\n[00:05.25]line two',
     coverSha256: sha256(TINY_JPEG),
     lms: {

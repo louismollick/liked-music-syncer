@@ -11,8 +11,20 @@ files:
   - '!test/*'
   - '!docs/*'
   - '!scripts/*'
+  # Audio analysis needs only the Node build and one WASM runtime of each.
+  - '!node_modules/onnxruntime-web/dist/**'
+  - node_modules/onnxruntime-web/dist/ort.node.min.js
+  - node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.mjs
+  - node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.wasm
+  - '!node_modules/essentia.js/dist/*.es.*'
+  - '!node_modules/essentia.js/dist/*.web.*'
+  - '!node_modules/essentia.js/dist/*.min.js'
+  - '!node_modules/essentia.js/dist/essentia.js-{core,model,extractor,plot}.js'
 asarUnpack:
   - node_modules/better-sqlite3/**
+  # Both load their .wasm from disk next to their JS.
+  - node_modules/onnxruntime-web/**
+  - node_modules/essentia.js/**
 extraResources:
   - from: resources/bin
     to: bin
@@ -21,6 +33,11 @@ extraResources:
       - '!README.txt'
   - from: resources/tray
     to: tray
+  - from: resources/models
+    to: models
+    filter:
+      - '*.onnx'
+      - README.txt
 mac:
   category: public.app-category.music
   target:

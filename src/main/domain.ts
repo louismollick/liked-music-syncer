@@ -25,6 +25,7 @@ export type StepKind =
   | 'match'
   | 'lyrics'
   | 'genre'
+  | 'analyze'
   | 'acquire'
   | 'retag'
   | 'move'
@@ -34,6 +35,7 @@ export function stageForStep(step: StepKind): ActivityStage {
   if (step === 'match') return 'matching'
   if (step === 'lyrics') return 'lyrics'
   if (step === 'genre') return 'genres'
+  if (step === 'analyze') return 'analyzing'
   if (step === 'upload') return 'uploading'
   return 'downloading'
 }

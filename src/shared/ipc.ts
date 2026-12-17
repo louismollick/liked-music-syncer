@@ -32,6 +32,7 @@ export type ActivityStage =
   | 'matching'
   | 'lyrics'
   | 'genres'
+  | 'analyzing'
   | 'downloading'
   | 'uploading'
 

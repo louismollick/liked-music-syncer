@@ -69,6 +69,7 @@ import {
   RetryLaterError,
   remoteTarget,
   runAcquire,
+  runAnalyze,
   runGenre,
   runLyrics,
   runMatch,
@@ -1248,6 +1249,8 @@ export class Reconciler {
           } else if (step === 'genre') {
             if (!(await runGenre(this.deps, track, run)))
               this.deferred.add(`genre:${trackId}`)
+          } else if (step === 'analyze') {
+            await runAnalyze(this.deps, track, run)
           } else if (step === 'acquire') {
             await runAcquire(this.deps, track, run)
           } else if (step === 'retag') await runRetag(this.deps, track, run)

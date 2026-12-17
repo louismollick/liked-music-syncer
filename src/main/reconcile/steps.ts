@@ -5,6 +5,12 @@ import { and, eq, inArray, isNull, ne, or, sql } from 'drizzle-orm'
 import type { Settings } from '../../shared/ipc'
 import type { AudioDownloader } from '../acquire/audio'
 import { makeSquareCover } from '../acquire/cover'
+import type { AudioAnalyzer } from '../analysis/analyzer'
+import {
+  ANALYSIS_VERSION,
+  type AudioAnalysis,
+  needsAnalysis,
+} from '../analysis/moods'
 import { fetchArtistPage } from '../artist-pages'
 import type { CatalogRelease, YouTubeMusicCatalog } from '../catalog/types'
 import type { ArtistCredit, StepKind } from '../domain'
@@ -103,6 +109,7 @@ export interface StepDeps {
   matcher: Matcher
   lyrics: LyricsFinder
   downloader: AudioDownloader
+  analyzer: AudioAnalyzer
   rclone: Rclone
   http: HttpClient
   settings: () => Settings
@@ -268,6 +275,8 @@ export function nextStep(
     return 'lyrics'
   // A marked track gets its genre before it is rewritten and uploaded.
   if (track.genreRequested && !deferred.has(`genre:${track.id}`)) return 'genre'
+  // Tempo and mood tags go in with the first write, so a new track uploads once.
+  if (needsAnalysis(track.audioAnalysis, match.catalogVideoId)) return 'analyze'
   const desired = desiredFieldsFor(db, track)
   const sidecar = desiredSidecar(track)
   const sidecarSha = sidecar ? sha256(sidecar) : null
@@ -584,6 +593,57 @@ export async function runGenre(
     .run()
   run.progress(1)
   return failure === null
+}
+
+// ---------------------------------------------------------------- analyze
+
+/**
+ * Measures the track's audio once (Audio Analysis) and stores the result; the
+ * BPM and MOOD tags follow from it on the next retag. A failure is stored too,
+ * so a file the analyzer cannot read is not decoded again on every check.
+ */
+export async function runAnalyze(
+  deps: StepDeps,
+  track: TrackRow,
+  run: StepRun
+): Promise<void> {
+  const match = parseMatch(track)
+  const file = deps.db
+    .select()
+    .from(files)
+    .where(eq(files.trackId, track.id))
+    .get()
+  if (!match || !file) return
+  const base = { version: ANALYSIS_VERSION, audio: match.catalogVideoId }
+  let analysis: AudioAnalysis
+  try {
+    const features = await deps.analyzer.analyze(
+      path.join(libraryRoot(deps.settings()), file.relativePath),
+      track.durationSeconds,
+      run.signal
+    )
+    analysis = { ...base, ...features }
+  } catch (error) {
+    run.signal.throwIfAborted()
+    analysis = {
+      ...base,
+      bpm: null,
+      scores: null,
+      error: error instanceof Error ? error.message : String(error),
+    }
+  }
+  const current = deps.db
+    .select()
+    .from(tracks)
+    .where(eq(tracks.id, track.id))
+    .get()
+  if (!current || current.match !== track.match) return
+  deps.db
+    .update(tracks)
+    .set({ audioAnalysis: JSON.stringify(analysis), updatedAt: iso(deps) })
+    .where(eq(tracks.id, track.id))
+    .run()
+  run.progress(1)
 }
 
 // ---------------------------------------------------------------- match
