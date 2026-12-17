@@ -5,7 +5,7 @@ import { and, eq, inArray, isNull, ne, or, sql } from 'drizzle-orm'
 import type { Settings } from '../../shared/ipc'
 import type { AudioDownloader } from '../acquire/audio'
 import { makeSquareCover } from '../acquire/cover'
-import type { AudioAnalyzer } from '../analysis/analyzer'
+import { AnalysisFailed, type AudioAnalyzer } from '../analysis/analyzer'
 import {
   ANALYSIS_VERSION,
   type AudioAnalysis,
@@ -627,7 +627,8 @@ export async function runAnalyze(
     )
     analysis = { ...base, ...features }
   } catch (error) {
-    run.signal.throwIfAborted()
+    // A crashed worker or a missing drive is retried like any failed step.
+    if (!(error instanceof AnalysisFailed)) throw error
     analysis = {
       ...base,
       bpm: null,

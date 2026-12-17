@@ -13,13 +13,20 @@ export interface AudioAnalyzer {
   dispose(): void
 }
 
+/**
+ * The file could not be measured (unreadable, too short). Worth storing, unlike
+ * a crashed worker or an abort, which say nothing about the file.
+ */
+export class AnalysisFailed extends Error {}
+
 /** An idle worker exits after this long, returning its WASM memory. */
 const IDLE_MS = 60_000
 
 /**
- * Runs analysis in one worker thread, one file at a time, so the seconds of
- * synchronous WASM work never block the main process. `workerPath` is the
- * built worker.ts (electron-vite `?modulePath`).
+ * Runs analysis in one worker thread so the seconds of synchronous WASM work
+ * never block the main process. One file at a time: the acquire lane runs one
+ * track at a time. `workerPath` is the built worker.ts (electron-vite
+ * `?modulePath`).
  */
 export function createAudioAnalyzer(options: {
   ffmpeg: string
@@ -28,13 +35,23 @@ export function createAudioAnalyzer(options: {
 }): AudioAnalyzer {
   let worker: Worker | null = null
   let idle: NodeJS.Timeout | null = null
-  let queue: Promise<unknown> = Promise.resolve()
 
   const stop = () => {
     if (idle) clearTimeout(idle)
     idle = null
     void worker?.terminate()
     worker = null
+  }
+
+  const start = () => {
+    const created = new Worker(options.workerPath)
+    // Always listening, so a worker that fails between files cannot crash the app.
+    const forget = () => {
+      if (worker === created) worker = null
+    }
+    created.on('error', forget)
+    created.on('exit', forget)
+    return created
   }
 
   const measure = (
@@ -44,7 +61,7 @@ export function createAudioAnalyzer(options: {
     new Promise((resolve, reject) => {
       signal?.throwIfAborted()
       if (idle) clearTimeout(idle)
-      worker ??= new Worker(options.workerPath)
+      worker ??= start()
       const current = worker
       const finish = () => {
         current.off('message', onMessage)
@@ -55,8 +72,15 @@ export function createAudioAnalyzer(options: {
       }
       const onMessage = (response: AnalyzeResponse) => {
         finish()
-        if ('error' in response) reject(new Error(response.error))
-        else resolve(response.features)
+        if ('error' in response) {
+          // The next file gets a fresh worker, whatever state this one is in.
+          stop()
+          reject(
+            response.unreadable
+              ? new AnalysisFailed(response.error)
+              : new Error(response.error)
+          )
+        } else resolve(response.features)
       }
       const onError = (error: Error) => {
         finish()
@@ -89,9 +113,7 @@ export function createAudioAnalyzer(options: {
         file,
         durationSeconds,
       }
-      const result = queue.then(() => measure(request, signal))
-      queue = result.catch(() => undefined)
-      return result
+      return measure(request, signal)
     },
     dispose: stop,
   }

@@ -22,6 +22,9 @@ import type { AudioFeatures, MoodScores } from './moods'
 
 const run = promisify(execFile)
 
+/** The file itself cannot be measured: FFmpeg cannot decode it, or it is too short. */
+export class UnreadableFile extends Error {}
+
 export const EXCERPT_SECONDS = 90
 const PATCH_FRAMES = 187
 const PATCH_HOP = 93
@@ -95,7 +98,9 @@ async function decode(
       '-',
     ],
     { encoding: 'buffer', maxBuffer: 64 * 1024 * 1024 }
-  )
+  ).catch((error: Error) => {
+    throw new UnreadableFile(error.message)
+  })
   // Copy into an aligned buffer; Node's Buffer may start at any byte offset.
   return new Float32Array(new Uint8Array(stdout).buffer)
 }
@@ -163,7 +168,6 @@ export async function extractFeatures(options: {
     Math.floor(((options.durationSeconds ?? 0) - EXCERPT_SECONDS) / 2)
   )
   essentia ??= new Essentia(EssentiaWASM)
-  const loaded = loadModels(options.modelsDir)
   const bpm = tempo(
     essentia,
     await decode(options.ffmpeg, options.file, start, 44100)
@@ -172,8 +176,8 @@ export async function extractFeatures(options: {
     essentia,
     await decode(options.ffmpeg, options.file, start, 16000)
   )
-  if (mel.count === 0) throw new Error('Too short to analyze')
-  const { embedding, heads, emotion } = await loaded
+  if (mel.count === 0) throw new UnreadableFile('Too short to analyze')
+  const { embedding, heads, emotion } = await loadModels(options.modelsDir)
   const { embeddings } = await embedding.run({
     melspectrogram: new ort.Tensor('float32', mel.data, [
       mel.count,

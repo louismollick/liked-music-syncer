@@ -1,8 +1,12 @@
 import { execFileSync } from 'node:child_process'
+import { writeFileSync } from 'node:fs'
 import path from 'node:path'
 import ffmpegPath from 'ffmpeg-static'
 import { describe, expect, it } from 'vitest'
-import { extractFeatures } from '../../src/main/analysis/extract'
+import {
+  extractFeatures,
+  UnreadableFile,
+} from '../../src/main/analysis/extract'
 import { tempDir } from '../helpers/audio'
 
 const ffmpeg = ffmpegPath as unknown as string
@@ -38,4 +42,17 @@ describe('audio analysis', () => {
       expect(value).toBeLessThanOrEqual(max)
     }
   }, 60_000)
+
+  it('blames the file when FFmpeg cannot decode it', async () => {
+    const file = path.join(tempDir(), 'broken.m4a')
+    writeFileSync(file, 'not audio')
+    await expect(
+      extractFeatures({
+        ffmpeg,
+        modelsDir: path.resolve('resources/models'),
+        file,
+        durationSeconds: null,
+      })
+    ).rejects.toBeInstanceOf(UnreadableFile)
+  })
 })

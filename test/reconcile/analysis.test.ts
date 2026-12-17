@@ -1,6 +1,7 @@
 import path from 'node:path'
 import { eq } from 'drizzle-orm'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { AnalysisFailed } from '../../src/main/analysis/analyzer'
 import { ANALYSIS_VERSION } from '../../src/main/analysis/moods'
 import { tracks } from '../../src/main/library/schema'
 import { readTags } from '../../src/main/tags/schema'
@@ -55,7 +56,7 @@ describe('audio analysis step', () => {
   it('stores a failure instead of decoding the file on every check', async () => {
     const h = harness()
     h.catalog.likes = [song('track')]
-    h.analysisError = new Error('Too short to analyze')
+    h.analysisError = new AnalysisFailed('Too short to analyze')
     await h.start()
     expect(h.rows()[0]).toMatchObject({ state: 'done' })
     expect(JSON.parse(h.rows()[0].audioAnalysis!).error).toBe(

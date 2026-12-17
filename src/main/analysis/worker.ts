@@ -1,5 +1,5 @@
 import { parentPort } from 'node:worker_threads'
-import { extractFeatures } from './extract'
+import { extractFeatures, UnreadableFile } from './extract'
 
 /** Worker thread entry: measures one file per message (see analyzer.ts). */
 
@@ -12,7 +12,8 @@ export interface AnalyzeRequest {
 
 export type AnalyzeResponse =
   | { features: Awaited<ReturnType<typeof extractFeatures>> }
-  | { error: string }
+  /** `unreadable`: the file is at fault, not the app. */
+  | { error: string; unreadable: boolean }
 
 parentPort?.on('message', (request: AnalyzeRequest) => {
   extractFeatures(request).then(
@@ -21,6 +22,7 @@ parentPort?.on('message', (request: AnalyzeRequest) => {
     (error: unknown) =>
       parentPort?.postMessage({
         error: error instanceof Error ? error.message : String(error),
+        unreadable: error instanceof UnreadableFile,
       } satisfies AnalyzeResponse)
   )
 })
