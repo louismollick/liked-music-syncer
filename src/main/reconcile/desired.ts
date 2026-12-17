@@ -81,8 +81,13 @@ export function desiredPath(track: TrackRow): string {
   })
 }
 
-/** The `.lrc` sidecar content, or null when the track has no synced lyrics. */
+/**
+ * The `.lrc` sidecar content, or null when the track has no synced lyrics.
+ * A known language goes first as `[lang:xx]`: Navidrome reads that header and
+ * reports it as the lyrics' `lang`, which is otherwise always `xxx`.
+ */
 export function desiredSidecar(track: TrackRow): string | null {
   if (track.lyricsStatus !== 'synced' || !track.lyricsText) return null
-  return `${track.lyricsText.trim()}\n`
+  const header = track.language ? `[lang:${track.language}]\n` : ''
+  return `${header}${track.lyricsText.trim()}\n`
 }
