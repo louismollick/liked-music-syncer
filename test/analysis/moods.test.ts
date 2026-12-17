@@ -45,11 +45,13 @@ describe('mood labels', () => {
       bpm: 178,
       scores: POWER_METAL,
     })
-    expect(analysisTags(raw)).toEqual({
+    expect(analysisTags(raw, 'video')).toEqual({
       bpm: 178,
       mood: 'energetic; aggressive',
     })
-    expect(analysisTags(null)).toEqual({ bpm: null, mood: null })
+    // Another recording's scores never reach the new audio's tags.
+    expect(analysisTags(raw, 'other')).toEqual({ bpm: null, mood: null })
+    expect(analysisTags(null, 'video')).toEqual({ bpm: null, mood: null })
   })
 
   it('asks for a new analysis when the audio or the analyzer changes', () => {

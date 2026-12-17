@@ -614,11 +614,14 @@ export async function runAnalyze(
     .where(eq(files.trackId, track.id))
     .get()
   if (!match || !file) return
+  const root = libraryRoot(deps.settings())
+  // Scores are kept by recording, so never measure a file someone replaced.
+  await assertUnchanged(deps, root, file)
   const base = { version: ANALYSIS_VERSION, audio: match.catalogVideoId }
   let analysis: AudioAnalysis
   try {
     const features = await deps.analyzer.analyze(
-      path.join(libraryRoot(deps.settings()), file.relativePath),
+      path.join(root, file.relativePath),
       track.durationSeconds,
       run.signal
     )

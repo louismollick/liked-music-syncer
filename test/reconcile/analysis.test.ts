@@ -1,6 +1,6 @@
 import path from 'node:path'
 import { eq } from 'drizzle-orm'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ANALYSIS_VERSION } from '../../src/main/analysis/moods'
 import { tracks } from '../../src/main/library/schema'
 import { readTags } from '../../src/main/tags/schema'
@@ -29,7 +29,12 @@ describe('audio analysis step', () => {
     const h = harness()
     h.catalog.likes = [song('track')]
     h.features = { bpm: 168, scores: ENERGETIC }
+    const upload = vi.spyOn(h.deps.rclone, 'upload')
     await h.start()
+    const audioUploads = upload.mock.calls.flatMap(([, , paths]) =>
+      paths.filter((file) => file.endsWith('.m4a'))
+    )
+    expect(audioUploads).toHaveLength(1)
     const row = h.rows()[0]
     expect(h.analyzed).toHaveLength(1)
     expect(JSON.parse(row.audioAnalysis!)).toMatchObject({

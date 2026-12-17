@@ -87,12 +87,19 @@ export function needsAnalysis(raw: string | null, audio: string): boolean {
   )
 }
 
-/** BPM and MOOD tag values for a track's stored analysis (null when absent). */
-export function analysisTags(raw: string | null): {
+/**
+ * BPM and MOOD tag values for a track's stored analysis of `audio`, its
+ * current recording; null when absent or made from other audio.
+ */
+export function analysisTags(
+  raw: string | null,
+  audio: string | null
+): {
   bpm: number | null
   mood: string | null
 } {
-  const analysis = parseAnalysis(raw)
+  const stored = parseAnalysis(raw)
+  const analysis = stored?.audio === audio ? stored : null
   const labels = analysis?.scores ? moodLabels(analysis.scores) : []
   return {
     bpm: analysis?.bpm ?? null,
